@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.0 — 2026-12-27
+- OGC expansion (`crates/ogc-expansion`): incremental Common
+  (landing/conformance/OpenAPI at `/ogc`, `/ogc/conformance`,
+  `/ogc/api`), Records (GeoCatalog datasets as the
+  `geocatalog-datasets` records collection, q/source/bbox search),
+  Processes (list/describe/sync execution wrapping the four
+  GeoProcess operations, x-api-key, 503 cannot_judge when keys
+  unconfigured), Tiles (WorldCRS84Quad tileMatrixSets, collection
+  tiles metadata, GeoJSON vector tiles levels 0-18), Connected
+  Systems (labelled demo systems/datastreams, observations honestly
+  empty cannot_judge), EDR (demo-station position/area queries).
+- Honest limits: self-tested locally only, NOT certified — no
+  official OGC conformance test suite run; `conformsTo` lists only
+  OGC API Features classes, expansion standards carry
+  `conformance_claimed: false`. No async jobs/CQL2/HTML, single tile
+  matrix set, demo-only Connected Systems/EDR data. See docs/OGC.md.
+- Interoperability check 2026-12-27 (Omarchy loopback): water-hub
+  8936 = 16 collections, gis-ai 8931 = 114, taoyuan-impact 8888 = 9,
+  geosecure 8937 = 1; all items GeoJSON FeatureCollection with
+  numberMatched and type/id/geometry/properties features —
+  structurally compatible (not an official conformance test).
+- Bilingual OGC expansion UI card; README/API/SKILL/AGENTS/SBOM/MCP/
+  examples sync; workspace version 0.5.0; Renovate stays disabled.
+
 ## 0.4.0 — 2026-12-27
 - GeoCRS (`crates/geocrs`): CRS identification (short code / OGC URN /
   OGC URL / registered name), EPSG metadata validation (name, datum,

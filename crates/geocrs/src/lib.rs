@@ -556,11 +556,11 @@ pub fn validate_metadata(claimed: &ClaimedMetadata) -> Result<ValidationReport> 
         }
     }
     let check_num = |field: &'static str,
-                         claimed_v: Option<f64>,
-                         expected: Option<f64>,
-                         tol: f64,
-                         mismatches: &mut Vec<Mismatch>,
-                         checked: &mut Vec<&'static str>| {
+                     claimed_v: Option<f64>,
+                     expected: Option<f64>,
+                     tol: f64,
+                     mismatches: &mut Vec<Mismatch>,
+                     checked: &mut Vec<&'static str>| {
         if let Some(v) = claimed_v {
             checked.push(field);
             let ok = match expected {

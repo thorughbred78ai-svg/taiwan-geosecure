@@ -6,4 +6,6 @@ Planned MCP tools (next stage, not yet implemented — do not claim):
 `geoprocess_run`, `geoprocess_history`, `geocrs_registry`,
 `geocrs_identify`, `geocrs_validate`, `geocrs_transform`,
 `catalog_dataset`, `catalog_verify`, `ogc_collections`, `ogc_items`,
-`gateway_audit`.
+`ogc_records_search`, `ogc_processes`, `ogc_process_execute`,
+`ogc_tiles`, `ogc_systems`, `ogc_edr_position`, `ogc_edr_area`,
+`gateway_audit`. (OGC expansion endpoints are incremental, not certified.)

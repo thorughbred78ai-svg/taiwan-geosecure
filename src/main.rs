@@ -1,7 +1,7 @@
 // Taiwan GeoSecure / 台灣 GeoSecure 地理空間資料基礎設施
 // Creator: HHHuang. License: MIT.
 //
-// Modules (v0.4.0):
+// Modules (v0.5.0):
 //   - GeoTrust (crates/geotrust): SHA-256 manifests, verification,
 //     provenance hash chain.
 //   - GeoCatalog (crates/geocatalog): dataset metadata, source
@@ -15,6 +15,10 @@
 //     cannot_judge, never guessed.
 //   - OGC API Features (crates/ogc-features): landing page,
 //     conformance, collections, items (bbox + pagination, CRS84).
+//   - OGC expansion (crates/ogc-expansion, v0.5.0): incremental
+//     Common/Records/Processes/Tiles/Connected Systems/EDR
+//     foundation endpoints, self-tested only, NOT certified; no
+//     conformance claimed beyond OGC API Features.
 //   - Security Gateway (crates/security-gateway): hashed API keys,
 //     token-bucket rate limiting, audit ring buffer.
 // Server: axum, mimalloc, systemd socket activation (fd 3) or direct
@@ -127,7 +131,7 @@ async fn healthz(State(st): State<Shared>) -> Json<Value> {
         "service": SERVICE,
         "version": VERSION,
         "uptime_secs": st.started.elapsed().as_secs(),
-        "modules": ["geotrust", "geocatalog", "geoprocess", "geocrs", "ogc-features", "security-gateway"],
+        "modules": ["geotrust", "geocatalog", "geoprocess", "geocrs", "ogc-features", "ogc-expansion", "security-gateway"],
         "gateway_keys_configured": st.keys.is_configured(),
         "audit_entries": st.audit.len(),
     }))
@@ -137,8 +141,8 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
     Json(json!({
         "service": SERVICE,
         "version": VERSION,
-        "description_zh": "Taiwan GeoSecure：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統（TWD97/WGS 84）、OGC API Features、安全閘道。",
-        "description_en": "Taiwan GeoSecure: GeoTrust integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS (TWD97/WGS 84), OGC API Features, and Security Gateway.",
+        "description_zh": "Taiwan GeoSecure：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統（TWD97/WGS 84）、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、安全閘道。",
+        "description_en": "Taiwan GeoSecure: GeoTrust integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS (TWD97/WGS 84), OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), and Security Gateway.",
         "creator": "HHHuang",
         "license": "MIT",
         "gateway": {
@@ -150,16 +154,16 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "sources": st.catalog.lock().map(|c| c.source_count()).unwrap_or(0),
             "datasets": st.catalog.lock().map(|c| c.dataset_count()).unwrap_or(0),
             "persistence": "in-memory (restart resets to the seeded demo catalog)",
-            "note_en": "Unknown license/spatial/temporal metadata is cannot_judge, never guessed; no OGC Records conformance is claimed.",
-            "note_zh": "未知授權/空間/時間 metadata 標示 cannot_judge，絕不臆測；不宣稱 OGC Records 符合性。"
+            "note_en": "Unknown license/spatial/temporal metadata is cannot_judge, never guessed; Records view is incremental and not certified; no OGC Records conformance is claimed.",
+            "note_zh": "未知授權/空間/時間 metadata 標示 cannot_judge，絕不臆測；Records 檢視為增量基礎實作未認證，不宣稱 OGC Records 符合性。"
         },
         "process": {
             "operations": ["point_in_polygon", "intersection", "buffer", "spatial_filter"],
             "algorithm_version": geoprocess::ALGORITHM_VERSION,
             "history_entries": st.process_history.lock().map(|h| h.len()).unwrap_or(0),
             "persistence": "in-memory (restart resets processing history)",
-            "note_en": "CRS must be explicit (CRS84/EPSG:4326, input lon,lat); convex hole-free clip/target only for intersection/polygon buffer; not OGC API Processes, no conformance claimed.",
-            "note_zh": "CRS 必須明示（CRS84/EPSG:4326，輸入 lon,lat）；交集/多邊形緩衝僅支援無洞凸多邊形；非 OGC API Processes，不宣稱符合性。"
+            "note_en": "CRS must be explicit (CRS84/EPSG:4326, input lon,lat); convex hole-free clip/target only for intersection/polygon buffer; OGC Processes sync execution wraps these operations incrementally (not certified); no conformance claimed.",
+            "note_zh": "CRS 必須明示（CRS84/EPSG:4326，輸入 lon,lat）；交集/多邊形緩衝僅支援無洞凸多邊形；OGC Processes 同步執行增量包裝此四運算（未認證），不宣稱符合性。"
         },
         "crs": {
             "supported": ["EPSG:3826", "EPSG:4326", "CRS84"],
@@ -168,7 +172,25 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "note_en": "CRS identification, EPSG metadata/axis-order validation, TWD97<->WGS 84 transform. Unknown or ambiguous CRS (e.g. bare TWD97/WGS84) is cannot_judge/400, never guessed; EPSG:4326 authority order lat,lon, CRS84 lon,lat, EPSG:3826 easting,northing.",
             "note_zh": "CRS 識別、EPSG metadata／軸序驗證、TWD97↔WGS 84 轉換。未知或歧義 CRS（如僅寫 TWD97/WGS84）回 cannot_judge/400，絕不臆測；EPSG:4326 軸序 lat,lon、CRS84 lon,lat、EPSG:3826 easting,northing。"
         },
-        "endpoints": ["/", "/healthz", "/api/info", "/ogc", "/ogc/conformance",
+        "ogc_expansion": {
+            "standards": ["Common", "Records", "Processes", "Tiles", "Connected Systems", "EDR"],
+            "certification": "not_certified",
+            "note_en": ogc_expansion::NOT_CERTIFIED_NOTE_EN,
+            "note_zh": ogc_expansion::NOT_CERTIFIED_NOTE_ZH,
+            "processes_auth": "POST /ogc/processes/{id}/execution requires x-api-key; 503 cannot_judge when keys unconfigured",
+            "demo_note_en": "Connected Systems systems/datastreams and EDR stations are demo/sample data; no live observations are served.",
+            "demo_note_zh": "Connected Systems systems/datastreams 與 EDR 站點為示範範例資料；不提供即時觀測值。"
+        },
+        "endpoints": ["/", "/healthz", "/api/info", "/ogc", "/ogc/conformance", "/ogc/api",
+            "/ogc/records/collections", "/ogc/records/collections/{id}/items",
+            "/ogc/records/collections/{id}/items/{recordId}",
+            "/ogc/processes", "/ogc/processes/{id}", "POST /ogc/processes/{id}/execution",
+            "/ogc/tileMatrixSets", "/ogc/tileMatrixSets/{id}",
+            "/ogc/collections/{id}/tiles",
+            "/ogc/collections/{id}/tiles/{tileMatrixSetId}/{tileMatrix}/{tileRow}/{tileCol}",
+            "/ogc/systems", "/ogc/systems/{id}", "/ogc/systems/{id}/datastreams",
+            "/ogc/edr/collections", "/ogc/edr/collections/{id}",
+            "/ogc/edr/collections/{id}/position", "/ogc/edr/collections/{id}/area",
             "/ogc/collections", "/ogc/collections/{id}/items",
             "/api/catalog/sources", "POST /api/catalog/sources",
             "/api/catalog/datasets", "POST /api/catalog/datasets",
@@ -185,19 +207,15 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
 }
 
 async fn ogc_landing() -> Json<Value> {
-    Json(json!({
-        "title": "Taiwan GeoSecure OGC API",
-        "description": "OGC API Features foundation service / OGC API Features 基礎服務",
-        "links": [
-            {"href": "/ogc", "rel": "self", "type": "application/json"},
-            {"href": "/ogc/conformance", "rel": "conformance", "type": "application/json"},
-            {"href": "/ogc/collections", "rel": "data", "type": "application/json"}
-        ]
-    }))
+    Json(ogc_expansion::landing_json())
 }
 
 async fn ogc_conformance() -> Json<Value> {
-    Json(json!({ "conformsTo": ogc_features::CONFORMANCE }))
+    Json(ogc_expansion::conformance_json(ogc_features::CONFORMANCE))
+}
+
+async fn ogc_api() -> Json<Value> {
+    Json(ogc_expansion::openapi_json(VERSION))
 }
 
 async fn ogc_collections(State(st): State<Shared>) -> Json<Value> {
@@ -569,8 +587,8 @@ async fn process_info(State(st): State<Shared>) -> Json<Value> {
         ],
         "history_entries": st.process_history.lock().map(|h| h.len()).unwrap_or(0),
         "auth": "x-api-key required for POST /api/process/* and GET /api/process/history; 503 cannot_judge when keys unconfigured",
-        "limitations_en": "CRS explicit (CRS84/EPSG:4326, input lon,lat); intersection/polygon buffer: convex hole-free clip/target only, otherwise cannot_judge; local equirectangular distance/area approximation; not OGC API Processes, no conformance claimed.",
-        "limitations_zh": "CRS 必須明示（CRS84/EPSG:4326，輸入 lon,lat）；交集/多邊形緩衝僅支援無洞凸多邊形，否則 cannot_judge；距離/面積為本地等距圓柱近似；非 OGC API Processes，不宣稱符合性。"
+        "limitations_en": "CRS explicit (CRS84/EPSG:4326, input lon,lat); intersection/polygon buffer: convex hole-free clip/target only, otherwise cannot_judge; local equirectangular distance/area approximation; OGC Processes sync execution wraps these operations incrementally (not certified); no conformance claimed.",
+        "limitations_zh": "CRS 必須明示（CRS84/EPSG:4326，輸入 lon,lat）；交集/多邊形緩衝僅支援無洞凸多邊形，否則 cannot_judge；距離/面積為本地等距圓柱近似；OGC Processes 同步執行增量包裝此四運算（未認證），不宣稱符合性。"
     }))
 }
 
@@ -850,6 +868,593 @@ async fn crs_transform(
     Ok(Json(json!(result)))
 }
 
+// ---- OGC expansion API (v0.5.0, incremental, not certified) ----------
+// Common/Records/Processes/Tiles/Connected Systems/EDR foundation
+// endpoints. Self-tested locally only; no official OGC conformance
+// is claimed (see /ogc/conformance). Records read the GeoCatalog
+// registry; Processes sync-execute wraps the four GeoProcess
+// operations behind the Security Gateway x-api-key (503
+// cannot_judge when keys unconfigured); Tiles serve GeoJSON vector
+// tiles (WorldCRS84Quad); Connected Systems and EDR serve labelled
+// demo data only, never live or fabricated observations.
+
+fn ogc_not_found(what: &str, id: &str) -> (StatusCode, Json<Value>) {
+    (
+        StatusCode::NOT_FOUND,
+        Json(json!({"error": format!("{what} not found"), "id": id})),
+    )
+}
+
+fn ogc_bad_request(message: &str) -> (StatusCode, Json<Value>) {
+    (StatusCode::BAD_REQUEST, Json(json!({"error": message})))
+}
+
+// Records: GeoCatalog datasets as a records collection.
+async fn ogc_records_collections(State(st): State<Shared>) -> Json<Value> {
+    let count = st.catalog.lock().map(|c| c.dataset_count()).unwrap_or(0);
+    Json(json!({
+        "collections": [ogc_expansion::records_collection_json(count)],
+        "links": [{"href": "/ogc/records/collections", "rel": "self", "type": "application/json"}],
+        "certification": "not_certified"
+    }))
+}
+
+async fn ogc_records_collection(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    if id != ogc_expansion::RECORDS_COLLECTION_ID {
+        return Err(ogc_not_found("records collection", &id));
+    }
+    let count = st.catalog.lock().map(|c| c.dataset_count()).unwrap_or(0);
+    Ok(Json(ogc_expansion::records_collection_json(count)))
+}
+
+#[derive(Deserialize)]
+struct RecordsQuery {
+    q: Option<String>,
+    source: Option<String>,
+    bbox: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+    #[serde(rename = "type")]
+    record_type: Option<String>,
+}
+
+async fn ogc_records_items(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<RecordsQuery>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    if id != ogc_expansion::RECORDS_COLLECTION_ID {
+        return Err(ogc_not_found("records collection", &id));
+    }
+    let bbox = match &q.bbox {
+        None => None,
+        Some(raw) => Some(Bbox::parse(raw).map(|b| b.0).ok_or_else(|| {
+            ogc_bad_request("invalid bbox, expected minLon,minLat,maxLon,maxLat")
+        })?),
+    };
+    let guard = st.catalog.lock().unwrap_or_else(|e| e.into_inner());
+    let mut datasets = guard.search(q.q.as_deref(), q.source.as_deref(), bbox);
+    if let Some(t) = q.record_type.as_deref() {
+        if t != "dataset" {
+            datasets.clear();
+        }
+    }
+    let matched = datasets.len();
+    let page_q = PageQuery::new(q.limit, q.offset, None);
+    let features: Vec<Value> = datasets
+        .iter()
+        .skip(page_q.offset)
+        .take(page_q.limit)
+        .map(ogc_expansion::record_feature)
+        .collect();
+    let mut links = vec![json!({
+        "href": format!("/ogc/records/collections/{id}/items"),
+        "rel": "self", "type": "application/geo+json"
+    })];
+    if page_q.offset + features.len() < matched {
+        links.push(json!({
+            "href": format!("/ogc/records/collections/{id}/items?limit={}&offset={}", page_q.limit, page_q.offset + page_q.limit),
+            "rel": "next", "type": "application/geo+json"
+        }));
+    }
+    Ok(Json(json!({
+        "type": "FeatureCollection",
+        "features": features,
+        "numberMatched": matched,
+        "numberReturned": features.len(),
+        "links": links,
+        "certification": "not_certified"
+    })))
+}
+
+async fn ogc_records_item(
+    State(st): State<Shared>,
+    Path((id, record_id)): Path<(String, String)>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    if id != ogc_expansion::RECORDS_COLLECTION_ID {
+        return Err(ogc_not_found("records collection", &id));
+    }
+    let guard = st.catalog.lock().unwrap_or_else(|e| e.into_inner());
+    let dataset = guard
+        .dataset_json(&record_id)
+        .ok_or_else(|| ogc_not_found("record", &record_id))?;
+    Ok(Json(ogc_expansion::record_feature(&dataset)))
+}
+
+// Processes: list/describe/sync-execute the four GeoProcess ops.
+async fn ogc_processes() -> Json<Value> {
+    Json(json!({
+        "processes": ogc_expansion::PROCESSES.iter()
+            .filter_map(|p| ogc_expansion::process_summary(p.0)).collect::<Vec<_>>(),
+        "links": [{"href": "/ogc/processes", "rel": "self", "type": "application/json"}],
+        "certification": "not_certified"
+    }))
+}
+
+async fn ogc_process_describe(
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    ogc_expansion::process_description(&id)
+        .map(Json)
+        .ok_or_else(|| ogc_not_found("process", &id))
+}
+
+async fn ogc_process_execute(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    if ogc_expansion::process_summary(&id).is_none() {
+        return Err(ogc_not_found("process", &id));
+    }
+    let path = format!("/ogc/processes/{id}/execution");
+    let identity = authorize(&st, &headers, &path)?;
+    // OGC body is {"inputs": {...}}; bare inputs are also accepted
+    // and documented in docs/API.md.
+    let inputs = body.get("inputs").cloned().unwrap_or_else(|| body.clone());
+    fn parse<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, (StatusCode, Json<Value>)> {
+        serde_json::from_value(v)
+            .map_err(|e| ogc_bad_request(&format!("invalid process inputs: {e}")))
+    }
+    let Json(result) = match id.as_str() {
+        "point-in-polygon" => {
+            let req: PointInPolygonRequest = parse(inputs)?;
+            let crs = geoprocess::validate_crs(req.crs.as_deref()).map_err(process_error)?;
+            let location =
+                geoprocess::point_in_polygon(req.point, &req.polygon).map_err(process_error)?;
+            let input = json!({"point": req.point, "polygon": req.polygon});
+            finish_process(
+                &st,
+                &identity,
+                &path,
+                "point_in_polygon",
+                &crs,
+                &input,
+                json!({}),
+                json!({"location": location, "crs": crs}),
+            )
+        }
+        "intersection" => {
+            let req: IntersectionRequest = parse(inputs)?;
+            let crs = geoprocess::validate_crs(req.crs.as_deref()).map_err(process_error)?;
+            let hit = geoprocess::intersection(&req.subject, &req.clip).map_err(process_error)?;
+            let area = match &hit {
+                Some(p) => Some(geoprocess::polygon_area_m2(p).map_err(process_error)?),
+                None => None,
+            };
+            let input = json!({"subject": req.subject, "clip": req.clip});
+            finish_process(
+                &st,
+                &identity,
+                &path,
+                "intersection",
+                &crs,
+                &input,
+                json!({}),
+                json!({"intersects": hit.is_some(), "geometry": hit, "area_m2_approx": area, "crs": crs}),
+            )
+        }
+        "buffer" => {
+            let req: BufferRequest = parse(inputs)?;
+            let crs = geoprocess::validate_crs(req.crs.as_deref()).map_err(process_error)?;
+            let segments = req.segments.unwrap_or(32);
+            let geometry = match (&req.point, &req.polygon) {
+                (Some(p), None) => geoprocess::buffer_point(*p, req.distance_m, segments),
+                (None, Some(poly)) => geoprocess::buffer_polygon(poly, req.distance_m),
+                _ => Err(geoprocess::ProcessError {
+                    code: "invalid_request",
+                    message_zh: "緩衝區必須恰好提供 point 或 polygon 其中之一".into(),
+                    message_en: "Buffer requires exactly one of point or polygon".into(),
+                }),
+            }
+            .map_err(process_error)?;
+            let area = geoprocess::polygon_area_m2(&geometry).map_err(process_error)?;
+            let input = json!({"point": req.point, "polygon": req.polygon});
+            finish_process(
+                &st,
+                &identity,
+                &path,
+                "buffer",
+                &crs,
+                &input,
+                json!({"distance_m": req.distance_m, "segments": segments}),
+                json!({"geometry": geometry, "area_m2_approx": area, "crs": crs}),
+            )
+        }
+        _ => {
+            // spatial-filter (only remaining known id)
+            let req: FilterRequest = parse(inputs)?;
+            let crs = geoprocess::validate_crs(req.crs.as_deref()).map_err(process_error)?;
+            let kinds = [
+                req.polygon.is_some(),
+                req.bbox.is_some(),
+                req.center.is_some(),
+            ]
+            .iter()
+            .filter(|b| **b)
+            .count();
+            let (matched, kind) = match kinds {
+                1 if req.polygon.is_some() => (
+                    geoprocess::filter_in_polygon(&req.points, req.polygon.as_ref().unwrap()),
+                    "polygon",
+                ),
+                1 if req.bbox.is_some() => (
+                    geoprocess::filter_in_bbox(&req.points, req.bbox.unwrap()),
+                    "bbox",
+                ),
+                1 => match req.radius_m {
+                    Some(r) => (
+                        geoprocess::filter_within_radius(&req.points, req.center.unwrap(), r),
+                        "radius",
+                    ),
+                    None => (
+                        Err(geoprocess::ProcessError {
+                            code: "invalid_request",
+                            message_zh: "中心點篩選必須提供 radius_m".into(),
+                            message_en: "Center filtering requires radius_m".into(),
+                        }),
+                        "radius",
+                    ),
+                },
+                _ => (
+                    Err(geoprocess::ProcessError {
+                        code: "invalid_request",
+                        message_zh: "空間篩選必須恰好提供 polygon、bbox 或 center 其中之一".into(),
+                        message_en:
+                            "Spatial filter requires exactly one of polygon, bbox, or center".into(),
+                    }),
+                    "invalid",
+                ),
+            };
+            let matched = matched.map_err(process_error)?;
+            let input = json!({"points": req.points, "polygon": req.polygon, "bbox": req.bbox,
+                "center": req.center, "radius_m": req.radius_m});
+            finish_process(
+                &st,
+                &identity,
+                &path,
+                "spatial_filter",
+                &crs,
+                &input,
+                json!({"filter": kind}),
+                json!({"filter": kind, "matched": matched.len(), "points": matched, "crs": crs}),
+            )
+        }
+    };
+    Ok(Json(json!({
+        "process_id": id,
+        "status": "successful",
+        "mode": "sync-execute",
+        "outputs": {"result": result},
+        "certification": "not_certified"
+    })))
+}
+
+// Tiles: WorldCRS84Quad metadata + GeoJSON vector tiles.
+async fn ogc_tile_matrix_sets() -> Json<Value> {
+    Json(json!({
+        "tileMatrixSets": [{
+            "id": ogc_expansion::TILE_MATRIX_SET_ID,
+            "title": "World CRS84 Quad",
+            "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+            "links": [{"href": format!("/ogc/tileMatrixSets/{}", ogc_expansion::TILE_MATRIX_SET_ID), "rel": "self", "type": "application/json"}]
+        }],
+        "links": [{"href": "/ogc/tileMatrixSets", "rel": "self", "type": "application/json"}],
+        "certification": "not_certified"
+    }))
+}
+
+async fn ogc_tile_matrix_set(
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    if id != ogc_expansion::TILE_MATRIX_SET_ID {
+        return Err(ogc_not_found("tileMatrixSet", &id));
+    }
+    Ok(Json(ogc_expansion::tile_matrix_set_json()))
+}
+
+async fn ogc_collection_tiles(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let (collection, _) = st
+        .collections
+        .iter()
+        .find(|(c, _)| c.id == id)
+        .ok_or_else(|| ogc_not_found("collection", &id))?;
+    Ok(Json(json!({
+        "tilesets": [{
+            "title": format!("{} tiles (WorldCRS84Quad, GeoJSON)", collection.title_en),
+            "dataType": "vector",
+            "crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+            "tileMatrixSetId": ogc_expansion::TILE_MATRIX_SET_ID,
+            "tileMatrixSetLimits": [],
+            "extent": collection.extent_bbox.map(|b| json!({"spatial": {"bbox": [b]}})),
+            "links": [
+                {"href": format!("/ogc/tileMatrixSets/{}", ogc_expansion::TILE_MATRIX_SET_ID), "rel": "http://www.opengis.net/def/rel/ogc/1.0/tiling-scheme", "type": "application/json"},
+                {"href": format!("/ogc/collections/{id}/tiles/{}/{{tileMatrix}}/{{tileRow}}/{{tileCol}}", ogc_expansion::TILE_MATRIX_SET_ID), "rel": "item", "type": "application/geo+json", "templated": true}
+            ]
+        }],
+        "links": [{"href": format!("/ogc/collections/{id}/tiles"), "rel": "self", "type": "application/json"}],
+        "certification": "not_certified"
+    })))
+}
+
+async fn ogc_collection_tile(
+    State(st): State<Shared>,
+    Path((id, tms, level, row, col)): Path<(String, String, u32, u64, u64)>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    if tms != ogc_expansion::TILE_MATRIX_SET_ID {
+        return Err(ogc_not_found("tileMatrixSet", &tms));
+    }
+    let bbox = ogc_expansion::tile_bbox(level, row, col).ok_or_else(|| {
+        ogc_bad_request("tileMatrix/tileRow/tileCol out of range for WorldCRS84Quad (levels 0-18)")
+    })?;
+    let (_, features) = st
+        .collections
+        .iter()
+        .find(|(c, _)| c.id == id)
+        .ok_or_else(|| ogc_not_found("collection", &id))?;
+    // Point features inside the tile; unknown geometry is excluded
+    // (its tile cannot be judged), never placed arbitrarily.
+    let in_tile: Vec<Value> = features
+        .iter()
+        .filter(|f| {
+            f.lon_lat()
+                .map(|(lon, lat)| {
+                    lon >= bbox[0] && lon <= bbox[2] && lat >= bbox[1] && lat <= bbox[3]
+                })
+                .unwrap_or(false)
+        })
+        .map(|f| f.to_json())
+        .collect();
+    Ok(Json(json!({
+        "type": "FeatureCollection",
+        "features": in_tile,
+        "numberMatched": in_tile.len(),
+        "numberReturned": in_tile.len(),
+        "tile": {"tileMatrixSetId": tms, "tileMatrix": level, "tileRow": row, "tileCol": col, "bbox": bbox, "crs": "CRS84"},
+        "links": [{"href": format!("/ogc/collections/{id}/tiles/{tms}/{level}/{row}/{col}"), "rel": "self", "type": "application/geo+json"}]
+    })))
+}
+
+// Connected Systems: labelled demo systems/datastreams only.
+async fn ogc_systems() -> Json<Value> {
+    let systems = ogc_expansion::demo_systems();
+    Json(json!({
+        "type": "FeatureCollection",
+        "features": systems,
+        "numberMatched": systems.len(),
+        "numberReturned": systems.len(),
+        "demo": true,
+        "note_en": "Demo systems (sample data, not live sensors); no live observations are served.",
+        "note_zh": "示範系統（範例資料，非即時感測器）；不提供即時觀測值。",
+        "links": [{"href": "/ogc/systems", "rel": "self", "type": "application/geo+json"}],
+        "certification": "not_certified"
+    }))
+}
+
+async fn ogc_system(Path(id): Path<String>) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    ogc_expansion::demo_systems()
+        .into_iter()
+        .find(|s| s.get("id").and_then(|v| v.as_str()) == Some(id.as_str()))
+        .map(Json)
+        .ok_or_else(|| ogc_not_found("system", &id))
+}
+
+async fn ogc_system_datastreams(
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let datastreams =
+        ogc_expansion::demo_datastreams(&id).ok_or_else(|| ogc_not_found("system", &id))?;
+    Ok(Json(json!({
+        "items": datastreams,
+        "numberMatched": datastreams.len(),
+        "numberReturned": datastreams.len(),
+        "demo": true,
+        "links": [{"href": format!("/ogc/systems/{id}/datastreams"), "rel": "self", "type": "application/json"}],
+        "certification": "not_certified"
+    })))
+}
+
+async fn ogc_datastream_observations(
+    Path((id, datastream_id)): Path<(String, String)>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let datastreams =
+        ogc_expansion::demo_datastreams(&id).ok_or_else(|| ogc_not_found("system", &id))?;
+    if !datastreams
+        .iter()
+        .any(|d| d.get("id").and_then(|v| v.as_str()) == Some(datastream_id.as_str()))
+    {
+        return Err(ogc_not_found("datastream", &datastream_id));
+    }
+    // Honest empty result: demo metadata only, no fabricated values.
+    Ok(Json(json!({
+        "items": [],
+        "numberMatched": 0,
+        "numberReturned": 0,
+        "status": "cannot_judge",
+        "demo": true,
+        "note_en": "Demo datastream: no live or fabricated observation values are served.",
+        "note_zh": "示範 datastream：不提供即時或捏造的觀測值。",
+        "links": [{"href": format!("/ogc/systems/{id}/datastreams/{datastream_id}/observations"), "rel": "self", "type": "application/json"}]
+    })))
+}
+
+// EDR: demo-station position/area queries.
+async fn ogc_edr_landing() -> Json<Value> {
+    Json(json!({
+        "title": "Taiwan GeoSecure EDR (demo stations, incremental, not certified)",
+        "links": [
+            {"href": "/ogc/edr", "rel": "self", "type": "application/json"},
+            {"href": "/ogc/edr/collections", "rel": "data", "type": "application/json"},
+            {"href": "/ogc/conformance", "rel": "conformance", "type": "application/json"}
+        ],
+        "certification": "not_certified"
+    }))
+}
+
+async fn ogc_edr_collections() -> Json<Value> {
+    Json(json!({
+        "collections": [ogc_expansion::edr_collection_json()],
+        "links": [{"href": "/ogc/edr/collections", "rel": "self", "type": "application/json"}],
+        "certification": "not_certified"
+    }))
+}
+
+async fn ogc_edr_collection(
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    if id != ogc_expansion::EDR_COLLECTION_ID {
+        return Err(ogc_not_found("EDR collection", &id));
+    }
+    Ok(Json(ogc_expansion::edr_collection_json()))
+}
+
+#[derive(Deserialize)]
+struct EdrQuery {
+    coords: Option<String>,
+    #[serde(rename = "parameter-name")]
+    parameter_name: Option<String>,
+}
+
+fn edr_demo_stations(st: &Shared) -> Vec<(String, f64, f64, Value)> {
+    st.collections
+        .iter()
+        .find(|(c, _)| c.id == ogc_expansion::EDR_COLLECTION_ID)
+        .map(|(_, features)| {
+            features
+                .iter()
+                .filter_map(|f| {
+                    f.lon_lat()
+                        .map(|(lon, lat)| (f.id.clone(), lon, lat, f.to_json()))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn edr_check_collection(id: &str, q: &EdrQuery) -> Result<String, (StatusCode, Json<Value>)> {
+    if id != ogc_expansion::EDR_COLLECTION_ID {
+        return Err(ogc_not_found("EDR collection", id));
+    }
+    if let Some(p) = q.parameter_name.as_deref() {
+        if p != "demo_station" {
+            return Err(ogc_bad_request(
+                "unknown parameter-name (only demo_station is served)",
+            ));
+        }
+    }
+    q.coords
+        .clone()
+        .ok_or_else(|| ogc_bad_request("coords query parameter is required"))
+}
+
+async fn ogc_edr_position(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<EdrQuery>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let coords = edr_check_collection(&id, &q)?;
+    let (lon, lat) = ogc_expansion::parse_wkt_point(&coords)
+        .ok_or_else(|| ogc_bad_request("invalid coords, expected POINT(lon lat) in CRS84"))?;
+    let stations = edr_demo_stations(&st);
+    let nearest = stations
+        .iter()
+        .min_by(|a, b| {
+            geoprocess::haversine_m([lon, lat], [a.1, a.2])
+                .partial_cmp(&geoprocess::haversine_m([lon, lat], [b.1, b.2]))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .ok_or_else(|| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({"status": "cannot_judge", "error": "no demo station with known position"})),
+            )
+        })?;
+    let distance_m = geoprocess::haversine_m([lon, lat], [nearest.1, nearest.2]);
+    let mut feature = nearest.3.clone();
+    if let Some(props) = feature
+        .get_mut("properties")
+        .and_then(|p| p.as_object_mut())
+    {
+        props.insert("distance_m_approx".into(), json!(distance_m));
+        props.insert("demo".into(), json!(true));
+    }
+    Ok(Json(json!({
+        "type": "FeatureCollection",
+        "features": [feature],
+        "numberMatched": 1,
+        "numberReturned": 1,
+        "query": {"coords": coords, "crs": "CRS84", "nearest_demo_station": nearest.0, "distance_m_approx": distance_m},
+        "demo": true,
+        "note_en": "Nearest demo station (sample data, not live environmental data); unknown-position demo station is excluded.",
+        "note_zh": "最近示範站點（範例資料，非即時環境資料）；座標未知示範站不納入。",
+        "links": [{"href": format!("/ogc/edr/collections/{id}/position"), "rel": "self", "type": "application/geo+json"}],
+        "certification": "not_certified"
+    })))
+}
+
+async fn ogc_edr_area(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<EdrQuery>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let coords = edr_check_collection(&id, &q)?;
+    let ring = ogc_expansion::parse_wkt_polygon(&coords).ok_or_else(|| {
+        ogc_bad_request("invalid coords, expected POLYGON((lon lat, ...)) in CRS84")
+    })?;
+    let polygon = geoprocess::Polygon {
+        exterior: ring,
+        holes: vec![],
+    };
+    let mut features = Vec::new();
+    for (_, lon, lat, feature) in edr_demo_stations(&st) {
+        let inside = geoprocess::point_in_polygon([lon, lat], &polygon)
+            .map(|loc| loc != geoprocess::Location::Outside)
+            .unwrap_or(false);
+        if inside {
+            features.push(feature);
+        }
+    }
+    Ok(Json(json!({
+        "type": "FeatureCollection",
+        "features": features,
+        "numberMatched": features.len(),
+        "numberReturned": features.len(),
+        "query": {"coords": coords, "crs": "CRS84"},
+        "demo": true,
+        "note_en": "Demo stations inside the polygon (sample data, not live environmental data).",
+        "note_zh": "多邊形內示範站點（範例資料，非即時環境資料）。",
+        "links": [{"href": format!("/ogc/edr/collections/{id}/area"), "rel": "self", "type": "application/geo+json"}],
+        "certification": "not_certified"
+    })))
+}
+
 fn router(state: Shared) -> Router {
     let mw_state = state.clone();
     Router::new()
@@ -859,8 +1464,42 @@ fn router(state: Shared) -> Router {
         .route("/api/info", get(api_info))
         .route("/ogc", get(ogc_landing))
         .route("/ogc/conformance", get(ogc_conformance))
+        .route("/ogc/api", get(ogc_api))
         .route("/ogc/collections", get(ogc_collections))
         .route("/ogc/collections/{id}/items", get(ogc_items))
+        .route("/ogc/records", get(ogc_records_collections))
+        .route("/ogc/records/collections", get(ogc_records_collections))
+        .route("/ogc/records/collections/{id}", get(ogc_records_collection))
+        .route(
+            "/ogc/records/collections/{id}/items",
+            get(ogc_records_items),
+        )
+        .route(
+            "/ogc/records/collections/{id}/items/{record_id}",
+            get(ogc_records_item),
+        )
+        .route("/ogc/processes", get(ogc_processes))
+        .route("/ogc/processes/{id}", get(ogc_process_describe))
+        .route("/ogc/processes/{id}/execution", post(ogc_process_execute))
+        .route("/ogc/tileMatrixSets", get(ogc_tile_matrix_sets))
+        .route("/ogc/tileMatrixSets/{id}", get(ogc_tile_matrix_set))
+        .route("/ogc/collections/{id}/tiles", get(ogc_collection_tiles))
+        .route(
+            "/ogc/collections/{id}/tiles/{tms}/{level}/{row}/{col}",
+            get(ogc_collection_tile),
+        )
+        .route("/ogc/systems", get(ogc_systems))
+        .route("/ogc/systems/{id}", get(ogc_system))
+        .route("/ogc/systems/{id}/datastreams", get(ogc_system_datastreams))
+        .route(
+            "/ogc/systems/{id}/datastreams/{datastream_id}/observations",
+            get(ogc_datastream_observations),
+        )
+        .route("/ogc/edr", get(ogc_edr_landing))
+        .route("/ogc/edr/collections", get(ogc_edr_collections))
+        .route("/ogc/edr/collections/{id}", get(ogc_edr_collection))
+        .route("/ogc/edr/collections/{id}/position", get(ogc_edr_position))
+        .route("/ogc/edr/collections/{id}/area", get(ogc_edr_area))
         .route(
             "/api/catalog/sources",
             get(catalog_sources).post(catalog_create_source),
@@ -1263,6 +1902,171 @@ mod tests {
         assert_eq!(err.0, StatusCode::BAD_REQUEST);
         assert_eq!(err.1 .0["status"], "cannot_judge");
         assert_eq!(err.1 .0["error"], "ambiguous_crs");
+    }
+
+    #[tokio::test]
+    async fn ogc_expansion_records_processes_tiles_systems_edr() {
+        let st = state_with_keys("alice:s3cret");
+        // Records: GeoCatalog demo dataset searchable, single record.
+        let Json(v) = ogc_records_items(
+            State(st.clone()),
+            Path("geocatalog-datasets".into()),
+            Query(RecordsQuery {
+                q: Some("demo".into()),
+                source: None,
+                bbox: None,
+                limit: None,
+                offset: None,
+                record_type: None,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(v["type"], "FeatureCollection");
+        assert_eq!(v["numberMatched"], 1);
+        assert_eq!(v["features"][0]["properties"]["type"], "dataset");
+        assert_eq!(v["certification"], "not_certified");
+        let Json(rec) = ogc_records_item(
+            State(st.clone()),
+            Path(("geocatalog-datasets".into(), "demo-stations".into())),
+        )
+        .await
+        .unwrap();
+        assert_eq!(rec["geometry"]["type"], "Polygon");
+        assert!(ogc_records_item(
+            State(st.clone()),
+            Path(("geocatalog-datasets".into(), "nope".into())),
+        )
+        .await
+        .is_err());
+        // Processes: list/describe + sync execution auth gates.
+        let Json(list) = ogc_processes().await;
+        assert_eq!(list["processes"].as_array().unwrap().len(), 4);
+        let body = || {
+            json!({"inputs": {"crs": "CRS84", "point": [121.5, 25.0],
+                "polygon": {"exterior": [[121.0,24.0],[122.0,24.0],[122.0,26.0],[121.0,26.0]], "holes": []}}})
+        };
+        // Unconfigured keys: 503 cannot_judge, never silently allowed.
+        let err = ogc_process_execute(
+            State(state_with_keys("")),
+            HeaderMap::new(),
+            Path("point-in-polygon".into()),
+            Json(body()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.0, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(err.1 .0["status"], "cannot_judge");
+        // Wrong key: 401. Correct key: successful sync execution.
+        let mut bad = HeaderMap::new();
+        bad.insert("x-api-key", "wrong".parse().unwrap());
+        let err = ogc_process_execute(
+            State(st.clone()),
+            bad,
+            Path("point-in-polygon".into()),
+            Json(body()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.0, StatusCode::UNAUTHORIZED);
+        let mut h = HeaderMap::new();
+        h.insert("x-api-key", "s3cret".parse().unwrap());
+        let Json(v) = ogc_process_execute(
+            State(st.clone()),
+            h.clone(),
+            Path("buffer".into()),
+            Json(json!({"inputs": {"crs": "CRS84", "point": [121.5, 25.0], "distance_m": 1000}})),
+        )
+        .await
+        .unwrap();
+        assert_eq!(v["status"], "successful");
+        assert!(v["outputs"]["result"]["process_record"]["record_id"].is_string());
+        assert!(
+            ogc_process_execute(State(st.clone()), h, Path("nope".into()), Json(body()),)
+                .await
+                .is_err()
+        );
+        // Tiles: Taipei tile at z10 contains demo-taipei only.
+        let (level, row, col) = (10u32, 369u64, 1715u64);
+        let bbox = ogc_expansion::tile_bbox(level, row, col).unwrap();
+        assert!(bbox[0] <= 121.5654 && 121.5654 <= bbox[2]);
+        let Json(tile) = ogc_collection_tile(
+            State(st.clone()),
+            Path((
+                "demo-stations".into(),
+                "WorldCRS84Quad".into(),
+                level,
+                row,
+                col,
+            )),
+        )
+        .await
+        .unwrap();
+        assert_eq!(tile["type"], "FeatureCollection");
+        assert!(tile["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["id"] == "demo-taipei"));
+        assert!(ogc_collection_tile(
+            State(st.clone()),
+            Path(("demo-stations".into(), "WorldCRS84Quad".into(), 2, 99, 0)),
+        )
+        .await
+        .is_err());
+        // Connected Systems demo + honest empty observations.
+        let Json(systems) = ogc_systems().await;
+        assert_eq!(systems["numberMatched"], 4);
+        assert_eq!(systems["demo"], true);
+        let Json(obs) = ogc_datastream_observations(Path((
+            "demo-taipei".into(),
+            "demo-taipei-demo-observation".into(),
+        )))
+        .await
+        .unwrap();
+        assert_eq!(obs["numberMatched"], 0);
+        assert_eq!(obs["status"], "cannot_judge");
+        // EDR position nearest + area filter + bad coords.
+        let Json(pos) = ogc_edr_position(
+            State(st.clone()),
+            Path("demo-stations".into()),
+            Query(EdrQuery {
+                coords: Some("POINT(121.56 25.03)".into()),
+                parameter_name: None,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(pos["query"]["nearest_demo_station"], "demo-taipei");
+        let Json(area) = ogc_edr_area(
+            State(st.clone()),
+            Path("demo-stations".into()),
+            Query(EdrQuery {
+                coords: Some("POLYGON((121 24.5,122 24.5,122 25.5,121 25.5,121 24.5))".into()),
+                parameter_name: None,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(area["numberMatched"], 2);
+        assert!(ogc_edr_position(
+            State(st),
+            Path("demo-stations".into()),
+            Query(EdrQuery {
+                coords: Some("POINT(x y)".into()),
+                parameter_name: None,
+            }),
+        )
+        .await
+        .is_err());
+        // Conformance: expansion never claimed.
+        let Json(conf) = ogc_conformance().await;
+        assert_eq!(conf["certification"], "not_certified");
+        assert!(conf["implemented_incremental"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|i| i["conformance_claimed"] == false));
     }
 
     #[test]

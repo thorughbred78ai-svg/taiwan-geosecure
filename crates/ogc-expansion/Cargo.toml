@@ -1,0 +1,9 @@
+[package]
+name = "ogc-expansion"
+version = "0.5.0"
+edition = "2021"
+description = "OGC API expansion (incremental, not certified): Common, Records, Processes, Tiles, Connected Systems and EDR foundation types for Taiwan GeoSecure"
+license = "MIT"
+
+[dependencies]
+serde_json = "1"

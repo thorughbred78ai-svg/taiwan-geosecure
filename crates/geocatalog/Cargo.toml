@@ -1,6 +1,6 @@
 [package]
 name = "geocatalog"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 description = "GeoCatalog dataset metadata registry: sources, license/attribution, spatial/temporal metadata, version tracking with GeoTrust manifest integration"
 license = "MIT"

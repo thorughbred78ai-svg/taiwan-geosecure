@@ -17,6 +17,25 @@ Base: `http://127.0.0.1:8937` (loopback default).
 | GET | `/ogc/conformance` | – | conformsTo (Core/oas30/GeoJSON) |
 | GET | `/ogc/collections` | – | collection list |
 | GET | `/ogc/collections/{id}/items` | – | `limit` 1–1000, `offset`, `bbox` CRS84 |
+| GET | `/ogc/api` | – | OpenAPI 3.0 description (Common service-desc) |
+| GET | `/ogc/records/collections` | – | Records collections (incremental, not certified) |
+| GET | `/ogc/records/collections/{id}` | – | `geocatalog-datasets` records collection metadata |
+| GET | `/ogc/records/collections/{id}/items` | – | Records search over GeoCatalog datasets: `q`, `source`, `bbox`, `limit`, `offset`, `type=dataset` |
+| GET | `/ogc/records/collections/{id}/items/{recordId}` | – | single record (GeoJSON Feature; bbox polygon or null geometry) |
+| GET | `/ogc/processes` | – | process list (4 GeoProcess operations, sync-execute) |
+| GET | `/ogc/processes/{id}` | – | process description (inputs/outputs) |
+| POST | `/ogc/processes/{id}/execution` | x-api-key | sync execution, body `{"inputs": {...}}` (bare inputs accepted); 503 cannot_judge when keys unconfigured |
+| GET | `/ogc/tileMatrixSets` | – | tile matrix set list (WorldCRS84Quad) |
+| GET | `/ogc/tileMatrixSets/{id}` | – | tile matrix set definition (levels 0–18) |
+| GET | `/ogc/collections/{id}/tiles` | – | collection tilesets metadata |
+| GET | `/ogc/collections/{id}/tiles/{tms}/{z}/{row}/{col}` | – | GeoJSON vector tile (points in tile; unknown geometry excluded) |
+| GET | `/ogc/systems` | – | Connected Systems demo systems (sample data) |
+| GET | `/ogc/systems/{id}` | – | demo system |
+| GET | `/ogc/systems/{id}/datastreams` | – | demo datastreams (sample metadata only) |
+| GET | `/ogc/systems/{id}/datastreams/{dsId}/observations` | – | honest empty cannot_judge (no fabricated values) |
+| GET | `/ogc/edr`, `/ogc/edr/collections`, `/ogc/edr/collections/{id}` | – | EDR landing/collections (demo stations) |
+| GET | `/ogc/edr/collections/{id}/position` | – | `coords=POINT(lon lat)` → nearest demo station + distance_m_approx |
+| GET | `/ogc/edr/collections/{id}/area` | – | `coords=POLYGON((lon lat,...))` → demo stations inside |
 | GET | `/api/process` | – | GeoProcess operations + limitations |
 | POST | `/api/process/point-in-polygon` | x-api-key | `{crs, point, polygon}` → inside/outside/boundary + process_record |
 | POST | `/api/process/intersection` | x-api-key | `{crs, subject, clip}` → geometry/null + area_m2_approx |
@@ -35,11 +54,14 @@ Dataset metadata fields: `title_zh/title_en`, `description_zh/en`,
 `spatial` (bbox, explicit `crs` — never assumed, geometry_type),
 `temporal` (start/end ISO 8601, update_frequency), `keywords`, `format`,
 `distribution_url`, `demo`. Unknown license/spatial/temporal metadata is
-reported under `completeness` as `cannot_judge`, never guessed. GeoCatalog
-claims no OGC API Records conformance. Catalog and process history are in-memory (v0.4.0);
+reported under `completeness` as `cannot_judge`, never guessed. OGC expansion (Common/Records/Processes/Tiles/Connected Systems/EDR) is
+incremental and not certified; `conformsTo` lists only OGC API Features
+classes, expansion standards carry `conformance_claimed: false` — see
+docs/OGC.md. Catalog and process history are in-memory (v0.5.0);
 restart resets both. GeoProcess: CRS explicit (CRS84/EPSG:4326, input
 lon,lat); intersection/polygon buffer convex hole-free clip/target only,
-otherwise cannot_judge; not OGC API Processes, no conformance claimed.
+otherwise cannot_judge; OGC Processes sync execution wraps the four
+operations incrementally, no conformance claimed.
 GeoCRS: only EPSG:3826 (TWD97 / TM2 zone 121, easting/northing metres),
 EPSG:4326 (authority lat,lon) and CRS84 (lon,lat); missing/ambiguous
 (bare TWD97/WGS84)/unknown CRS and EPSG:3825 (zone 119) → 400

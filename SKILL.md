@@ -4,7 +4,8 @@ Use when verifying geospatial dataset integrity, browsing/registering
 dataset catalog metadata, running GeoProcess spatial analysis
 (intersection/buffer/filter/point-in-polygon), identifying/validating/
 transforming CRS (GeoCRS TWD97/WGS 84), querying OGC API
-Features collections, or
+Features collections or the incremental OGC expansion
+(Common/Records/Processes/Tiles/Connected Systems/EDR, not certified), or
 checking gateway audit/rate-limit behaviour.
 
 - Health: `GET /healthz`; info: `GET /api/info`
@@ -36,9 +37,23 @@ checking gateway audit/rate-limit behaviour.
   datum shift), not cadastral/cm surveying.
 - OGC: `GET /ogc`, `/ogc/conformance`, `/ogc/collections`,
   `/ogc/collections/{id}/items?limit=&offset=&bbox=minLon,minLat,maxLon,maxLat`
+- OGC expansion (v0.5.0, incremental, NOT certified — never claim
+  conformance): `GET /ogc/api` (OpenAPI), Records
+  `GET /ogc/records/collections/geocatalog-datasets/items?q=&bbox=&limit=&offset=`
+  + `/items/{recordId}` (GeoCatalog datasets; null geometry = unknown),
+  Processes `GET /ogc/processes`, `GET /ogc/processes/{id}`,
+  `POST /ogc/processes/{id}/execution` with `x-api-key` and
+  `{"inputs": {...}}` (point-in-polygon/intersection/buffer/spatial-filter,
+  sync only; 503 cannot_judge when keys unconfigured), Tiles
+  `GET /ogc/tileMatrixSets/WorldCRS84Quad`,
+  `GET /ogc/collections/{id}/tiles/WorldCRS84Quad/{z}/{row}/{col}` (GeoJSON),
+  Connected Systems `GET /ogc/systems`, `/ogc/systems/{id}/datastreams`
+  (demo only, observations honestly empty cannot_judge), EDR
+  `GET /ogc/edr/collections/demo-stations/position?coords=POINT(lon lat)`,
+  `.../area?coords=POLYGON((...))` (demo stations). See docs/OGC.md.
 - Verify: `POST /api/geotrust/verify` with `x-api-key` header and
   `{"manifest": {...}, "data": "..."}`; `verified:false` means mismatch.
 - Audit: `GET /api/gateway/audit` with `x-api-key`.
 - 503 `cannot_judge` = keys not configured; never treat as success/safe.
 - Demo dataset `demo-stations` is sample data, not official. Catalog and process history are
-  in-memory in v0.4.0 (restart resets both).
+  in-memory in v0.5.0 (restart resets both).

@@ -15,8 +15,8 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
 <body>
 <button id="langBtn" onclick="toggleLang()">English</button>
 <h1 data-zh="Taiwan GeoSecure 地理空間資料基礎設施" data-en="Taiwan GeoSecure Geospatial Data Infrastructure"></h1>
-<p data-zh="六個模組：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統、OGC API Features、安全閘道（限流／金鑰／稽核）。v0.4.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
-   data-en="Six modules: GeoTrust data integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS coordinate reference systems, OGC API Features, and Security Gateway (rate limit / API keys / audit). v0.4.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
+<p data-zh="七個模組：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、安全閘道（限流／金鑰／稽核）。v0.5.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
+   data-en="Seven modules: GeoTrust data integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS coordinate reference systems, OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), and Security Gateway (rate limit / API keys / audit). v0.5.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
 <div class="card"><h2>GeoTrust</h2>
 <p data-zh="SHA-256 manifest 與來源追溯 hash chain；驗證失敗絕不假裝通過。" data-en="SHA-256 manifests and provenance hash chains; a failed verification is never reported as passing."></p>
 <code>POST /api/geotrust/verify</code></div>
@@ -38,12 +38,18 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
 <div class="card"><h2>OGC API Features</h2>
 <p data-zh="標準 collections / items 查詢，支援 bbox 與分頁（CRS84，lon,lat）。" data-en="Standard collections / items queries with bbox and pagination (CRS84, lon,lat)."></p>
 <code>GET /ogc/collections</code> <code>GET /ogc/collections/{id}/items</code></div>
+<div class="card"><h2 data-zh="OGC 擴充（增量，未認證）" data-en="OGC Expansion (incremental, not certified)"></h2>
+<p data-zh="Common landing/conformance/OpenAPI、Records（GeoCatalog datasets 搜尋）、Processes（四運算同步執行，需 x-api-key，未設回 503 cannot_judge）、Tiles（WorldCRS84Quad GeoJSON tile）、Connected Systems 與 EDR 示範站點。僅本機自測，未通過官方 OGC 符合性測試，不宣稱認證；示範資料非即時資料。"
+   data-en="Common landing/conformance/OpenAPI, Records (GeoCatalog dataset search), Processes (sync execution of the four operations, x-api-key required, 503 cannot_judge when unconfigured), Tiles (WorldCRS84Quad GeoJSON tiles), and Connected Systems / EDR demo stations. Self-tested locally only, no official OGC conformance test suite run, not certified; demo data is not live data."></p>
+<code>GET /ogc</code> <code>GET /ogc/api</code> <code>GET /ogc/records/collections/geocatalog-datasets/items</code>
+<code>GET /ogc/processes</code> <code>GET /ogc/tileMatrixSets</code> <code>GET /ogc/systems</code> <code>GET /ogc/edr/collections</code>
+<div id="ogc"></div></div>
 <div class="card"><h2 data-zh="安全閘道" data-en="Security Gateway"></h2>
 <p data-zh="API 金鑰僅以雜湊儲存、token bucket 限流、稽核紀錄不含金鑰。" data-en="API keys stored only as hashes, token-bucket rate limiting, audit records never contain keys."></p>
 <code>GET /api/gateway/audit</code></div>
 <p><span data-zh="狀態" data-en="Status"></span>: <code id="health">…</code></p>
 <script>
-let lang='zh';let catalogData=null;let processData=null;let crsData=null;
+let lang='zh';let catalogData=null;let processData=null;let crsData=null;let ogcData=null;
 function renderCatalog(){const el=document.getElementById('catalog');if(!catalogData){el.textContent='…';return;}
 if(!catalogData.length){el.textContent=lang==='zh'?'目前無資料集':'No datasets registered';return;}
 el.innerHTML='';catalogData.forEach(d=>{const row=document.createElement('p');
@@ -54,7 +60,7 @@ row.textContent=title+' · '+(lang==='zh'?'授權':'License')+': '+lic+' · '+(l
 el.appendChild(row);});}
 function apply(){document.querySelectorAll('[data-zh]').forEach(e=>e.textContent=e.dataset[lang]);
 document.getElementById('langBtn').textContent=lang==='zh'?'English':'繁體中文';
-document.documentElement.lang=lang==='zh'?'zh-Hant':'en';renderCatalog();renderProcess();renderCrs();}
+document.documentElement.lang=lang==='zh'?'zh-Hant':'en';renderCatalog();renderProcess();renderCrs();renderOgc();}
 function toggleLang(){lang=lang==='zh'?'en':'zh';apply();}
 apply();
 function renderProcess(){const el=document.getElementById('process');if(!processData){el.textContent='…';return;}
@@ -66,6 +72,12 @@ el.innerHTML='';crsData.forEach(c=>{const row=document.createElement('p');
 const name=lang==='zh'?c.name_zh:c.name_en;
 row.textContent=c.identifier+' · '+name+' · '+(lang==='zh'?'軸序':'Axis order')+': '+c.axis_order.join(', ')+' · '+(lang==='zh'?'單位':'Units')+': '+c.units;
 el.appendChild(row);});}
+function renderOgc(){const el=document.getElementById('ogc');if(!ogcData){el.textContent='…';return;}
+el.textContent=(lang==='zh'?'增量標準：':'Incremental standards: ')+ogcData.standards.join(', ')
++' · '+(lang==='zh'?'認證狀態':'Certification')+': '+ogcData.certification
++' · '+(lang==='zh'?'Processes':'Processes')+': '+ogcData.processes;}
+fetch('/ogc/conformance').then(r=>r.json()).then(j=>{ogcData={standards:j.implemented_incremental.map(i=>i.standard.replace('OGC API - ','')),certification:j.certification,processes:4};renderOgc();})
+.catch(()=>{ogcData={standards:[],certification:'cannot_judge',processes:'cannot_judge'};renderOgc();});
 fetch('/api/crs').then(r=>r.json()).then(j=>{crsData=j.supported;renderCrs();})
 .catch(()=>{crsData=[];renderCrs();});
 fetch('/api/process').then(r=>r.json()).then(j=>{processData=j;renderProcess();})
