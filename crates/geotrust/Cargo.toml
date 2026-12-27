@@ -1,6 +1,6 @@
 [package]
 name = "geotrust"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 description = "GeoTrust dataset integrity: SHA-256 manifests, verification, provenance hash chain"
 license = "MIT"

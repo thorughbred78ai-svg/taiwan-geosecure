@@ -640,6 +640,56 @@ impl Catalog {
 /// Seeded demo catalog: one clearly-labelled demo source + dataset that
 /// mirrors the OGC demo collection. Sample data only, not official.
 /// Temporal extent is unknown on purpose -> `cannot_judge`.
+
+/// Six-module registry (catalog/modules.json) seeded into GeoCatalog:
+/// foundation / water / disaster / transport / livelihood / public-works.
+/// No repository is deleted; each entry links to its GitHub repo.
+pub const MODULES_JSON: &str = include_str!("../../../catalog/modules.json");
+
+fn register_modules(catalog: &mut Catalog) {
+    let Ok(v) = serde_json::from_str::<Value>(MODULES_JSON) else { return };
+    let Some(modules) = v["modules"].as_array() else { return };
+    for m in modules {
+        let (Some(id), Some(zh), Some(en)) = (m["id"].as_str(), m["name_zh"].as_str(), m["name_en"].as_str()) else { continue };
+        let _ = catalog.register_source(DatasetSource {
+            id: format!("module-{id}"),
+            name_zh: format!("六大模組：{zh}"),
+            name_en: format!("Six-module group: {en}"),
+            organization_zh: Some("創作者 HHHuang".into()),
+            organization_en: Some("Creator HHHuang".into()),
+            homepage: Some("https://thorughbred78ai-svg.github.io/".into()),
+            demo: false,
+        });
+        let Some(repos) = m["repos"].as_array() else { continue };
+        for r in repos {
+            let (Some(name), Some(url)) = (r["name"].as_str(), r["url"].as_str()) else { continue };
+            let desc = r["description"].as_str().unwrap_or("");
+            let _ = catalog.register_dataset(Dataset {
+                id: name.to_string(),
+                title_zh: name.to_string(),
+                title_en: name.to_string(),
+                description_zh: Some(format!("{zh}模組公開 MIT 專案。{desc}")),
+                description_en: Some(format!("{en} module public MIT project. {desc}")),
+                source_id: format!("module-{id}"),
+                license: License {
+                    spdx_id: Some("MIT".into()),
+                    name_zh: Some("MIT 授權".into()),
+                    name_en: Some("MIT License".into()),
+                    attribution_zh: Some("創作者 HHHuang".into()),
+                    attribution_en: Some("Creator HHHuang".into()),
+                    url: None,
+                },
+                spatial: None,
+                temporal: TemporalMetadata::default(),
+                keywords: vec![id.to_string(), zh.to_string(), en.to_string(), "module".into()],
+                format: Some("GitHub repository".into()),
+                distribution_url: Some(url.to_string()),
+                demo: false,
+            });
+        }
+    }
+}
+
 pub fn demo_catalog() -> Catalog {
     let mut catalog = Catalog::new();
     let _ = catalog.register_source(DatasetSource {
@@ -693,6 +743,7 @@ pub fn demo_catalog() -> Catalog {
         },
         Some(DEMO_PAYLOAD),
     );
+    register_modules(&mut catalog);
     catalog
 }
 
@@ -889,7 +940,7 @@ mod tests {
     #[test]
     fn search_filters_text_source_bbox() {
         let c = demo_catalog();
-        assert_eq!(c.search(None, None, None).len(), 1);
+        assert!(c.search(None, None, None).len() > 50);
         assert_eq!(c.search(Some("DEMO"), None, None).len(), 1);
         assert_eq!(c.search(Some("示範"), None, None).len(), 1);
         assert_eq!(c.search(Some("nope"), None, None).len(), 0);

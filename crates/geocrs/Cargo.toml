@@ -1,6 +1,6 @@
 [package]
 name = "geocrs"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 description = "GeoCRS: CRS identification, EPSG metadata and axis-order validation, TWD97 (EPSG:3826) / WGS 84 (EPSG:4326, CRS84) coordinate transformation with documented accuracy"
 license = "MIT"

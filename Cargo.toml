@@ -1,6 +1,6 @@
 [package]
 name = "taiwan-geosecure"
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 description = "Taiwan GeoSecure geospatial data infrastructure: GeoTrust integrity, GeoCatalog metadata registry, GeoProcess spatial analysis, GeoCRS (TWD97/WGS 84), OGC API Features + incremental Common/Records/Processes/Tiles/Connected Systems/EDR (not certified), GeoStream time-series/sensor integration (Thing/Datastream/Observation, not certified), GeoRisk Evidence auditable analysis-result records, Security Gateway / 台灣 GeoSecure 地理空間資料基礎設施：GeoTrust 完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS（TWD97/WGS 84）、OGC API Features 與增量 Common/Records/Processes/Tiles/Connected Systems/EDR（未認證）、GeoStream 時間序列/感測整合（Thing/Datastream/Observation，未認證）、GeoRisk Evidence 可稽核分析結果紀錄、安全閘道"
 license = "MIT"
