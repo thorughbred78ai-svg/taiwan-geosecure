@@ -1,7 +1,7 @@
 // Taiwan GeoSecure / 台灣 GeoSecure 地理空間資料基礎設施
 // Creator: HHHuang. License: MIT.
 //
-// Modules (v0.7.0):
+// Modules (v0.9.0):
 //   - GeoTrust (crates/geotrust): SHA-256 manifests, verification,
 //     provenance hash chain.
 //   - GeoCatalog (crates/geocatalog): dataset metadata, source
@@ -31,6 +31,11 @@
 //     parameters, execution timestamp, output ref, bilingual
 //     limitations + uncertainty, SHA-256 content hash); missing
 //     evidence is cannot_judge, never a verdict.
+//   - GeoEDR (crates/geoedr, v0.9.0): OGC API - Environmental Data
+//     Retrieval position/area/radius/cube/trajectory query concepts
+//     over GeoStream observations + demo stations (incremental, NOT
+//     certified, conformance_claimed=false); empty/null observations
+//     are cannot_judge, never zero or interpolated.
 //   - Security Gateway (crates/security-gateway): hashed API keys,
 //     token-bucket rate limiting, audit ring buffer.
 // Server: axum, mimalloc, systemd socket activation (fd 3) or direct
@@ -145,7 +150,7 @@ async fn healthz(State(st): State<Shared>) -> Json<Value> {
         "service": SERVICE,
         "version": VERSION,
         "uptime_secs": st.started.elapsed().as_secs(),
-        "modules": ["geotrust", "geocatalog", "geoprocess", "geocrs", "ogc-features", "ogc-expansion", "geostream", "georisk-evidence", "security-gateway"],
+        "modules": ["geotrust", "geocatalog", "geoprocess", "geocrs", "ogc-features", "ogc-expansion", "geostream", "georisk-evidence", "geoedr", "security-gateway"],
         "gateway_keys_configured": st.keys.is_configured(),
         "audit_entries": st.audit.len(),
     }))
@@ -155,8 +160,8 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
     Json(json!({
         "service": SERVICE,
         "version": VERSION,
-        "description_zh": "Taiwan GeoSecure：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統（TWD97/WGS 84）、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、GeoStream 時間序列/感測整合（Thing/Datastream/Observation，未認證）、GeoRisk Evidence 可稽核分析結果紀錄、安全閘道。",
-        "description_en": "Taiwan GeoSecure: GeoTrust integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS (TWD97/WGS 84), OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), GeoStream time-series/sensor integration (Thing/Datastream/Observation, not certified), GeoRisk Evidence auditable analysis-result records, and Security Gateway.",
+        "description_zh": "Taiwan GeoSecure：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統（TWD97/WGS 84）、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、GeoStream 時間序列/感測整合（Thing/Datastream/Observation，未認證）、GeoRisk Evidence 可稽核分析結果紀錄、GeoEDR 環境資料查詢（position/area/radius/cube/trajectory，未認證）、安全閘道。",
+        "description_en": "Taiwan GeoSecure: GeoTrust integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS (TWD97/WGS 84), OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), GeoStream time-series/sensor integration (Thing/Datastream/Observation, not certified), GeoRisk Evidence auditable analysis-result records, GeoEDR environmental data retrieval (position/area/radius/cube/trajectory, not certified), and Security Gateway.",
         "creator": "HHHuang",
         "license": "MIT",
         "gateway": {
@@ -216,7 +221,17 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "note_en": georisk_evidence::NOTE_EN,
             "note_zh": georisk_evidence::NOTE_ZH
         },
-        "endpoints": ["/", "/healthz", "/api/info", "/ogc", "/ogc/conformance", "/ogc/api",
+        "geoedr": {
+            "query_types": geoedr::QUERY_TYPES,
+            "collections": [ogc_expansion::EDR_COLLECTION_ID, geoedr::GEOSTREAM_COLLECTION_ID],
+            "certification": "not_certified",
+            "conformance_claimed": false,
+            "note_en": geoedr::NOT_CERTIFIED_NOTE_EN,
+            "note_zh": geoedr::NOT_CERTIFIED_NOTE_ZH,
+            "auth_en": "EDR queries are public reads; observations enter via GeoStream writes (POST /api/stream/*, x-api-key, 503 cannot_judge when keys unconfigured, 401 wrong key).",
+            "auth_zh": "EDR 查詢為公開讀取；觀測經 GeoStream 寫入（POST /api/stream/*，需 x-api-key，未設回 503 cannot_judge，錯鑰 401）。"
+        },
+        "endpoints": ["/", "/healthz", "/api/info", "/api/edr", "/ogc", "/ogc/conformance", "/ogc/api",
             "/ogc/records/collections", "/ogc/records/collections/{id}/items",
             "/ogc/records/collections/{id}/items/{recordId}",
             "/ogc/processes", "/ogc/processes/{id}", "POST /ogc/processes/{id}/execution",
@@ -226,6 +241,8 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "/ogc/systems", "/ogc/systems/{id}", "/ogc/systems/{id}/datastreams",
             "/ogc/edr/collections", "/ogc/edr/collections/{id}",
             "/ogc/edr/collections/{id}/position", "/ogc/edr/collections/{id}/area",
+            "/ogc/edr/collections/{id}/radius", "/ogc/edr/collections/{id}/cube",
+            "/ogc/edr/collections/{id}/trajectory",
             "/ogc/collections", "/ogc/collections/{id}/items",
             "/api/catalog/sources", "POST /api/catalog/sources",
             "/api/catalog/datasets", "POST /api/catalog/datasets",
@@ -1351,73 +1368,216 @@ async fn ogc_datastream_observations(
     })))
 }
 
-// EDR: demo-station position/area queries.
-async fn ogc_edr_landing() -> Json<Value> {
+// GeoEDR (v0.9.0): OGC API - Environmental Data Retrieval query
+// concepts (position/area/radius/cube/trajectory) over two
+// collections: demo-stations (labelled sample, no observations)
+// and geostream-observations (GeoStream Things/Datastreams/
+// Observations, incl. series normalized from local MIT APIs).
+// Incremental and NOT certified (conformance_claimed=false).
+// Queries are public reads; data enters only via GeoStream writes
+// behind x-api-key (503 cannot_judge unconfigured, 401 bad key).
+
+#[derive(Deserialize, Default)]
+struct EdrQuery {
+    coords: Option<String>,
+    bbox: Option<String>,
+    #[serde(rename = "parameter-name")]
+    parameter_name: Option<String>,
+    datetime: Option<String>,
+    within: Option<String>,
+    #[serde(rename = "within-units")]
+    within_units: Option<String>,
+    crs: Option<String>,
+    f: Option<String>,
+}
+
+impl EdrQuery {
+    fn raw(&self) -> geoedr::RawQuery {
+        geoedr::RawQuery {
+            coords: self.coords.clone(),
+            bbox: self.bbox.clone(),
+            parameter_name: self.parameter_name.clone(),
+            datetime: self.datetime.clone(),
+            within: self.within.clone(),
+            within_units: self.within_units.clone(),
+            crs: self.crs.clone(),
+            format: self.f.clone(),
+        }
+    }
+}
+
+/// Build GeoEDR stations for one collection; `None` = unknown id.
+fn edr_stations(st: &Shared, id: &str) -> Option<Vec<geoedr::Station>> {
+    if id == ogc_expansion::EDR_COLLECTION_ID {
+        let (_, features) = st.collections.iter().find(|(c, _)| c.id == id)?;
+        return Some(
+            features
+                .iter()
+                .map(|f| geoedr::Station {
+                    id: f.id.clone(),
+                    name_zh: f
+                        .properties
+                        .get("name_zh")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(&f.id)
+                        .to_string(),
+                    name_en: f
+                        .properties
+                        .get("name_en")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or(&f.id)
+                        .to_string(),
+                    lon_lat: f.lon_lat(),
+                    demo: true,
+                    series: vec![geoedr::Series {
+                        parameter: "demo_station".into(),
+                        unit: "demo".into(),
+                        datastream_id: format!("{}-demo-station", f.id),
+                        source: Some("demo".into()),
+                        demo: true,
+                        observations: vec![],
+                    }],
+                })
+                .collect(),
+        );
+    }
+    if id == geoedr::GEOSTREAM_COLLECTION_ID {
+        let guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+        let datastreams = guard.all_datastreams();
+        let stations = guard
+            .all_things()
+            .into_iter()
+            .map(|thing| {
+                let series = datastreams
+                    .iter()
+                    .filter(|d| d.thing_id == thing.id)
+                    .map(|d| geoedr::Series {
+                        parameter: d.observed_property.clone(),
+                        unit: d.unit.clone(),
+                        datastream_id: d.id.clone(),
+                        source: d.source.clone(),
+                        demo: d.demo,
+                        observations: guard
+                            .observations(&d.id, None, None)
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|o| (o.epoch, o.result))
+                            .collect(),
+                    })
+                    .collect();
+                geoedr::Station {
+                    id: thing.id,
+                    name_zh: thing.name_zh,
+                    name_en: thing.name_en,
+                    lon_lat: thing.location.map(|l| (l.lon, l.lat)),
+                    demo: thing.demo,
+                    series,
+                }
+            })
+            .collect();
+        return Some(stations);
+    }
+    None
+}
+
+fn edr_collection_value(st: &Shared, id: &str) -> Option<Value> {
+    let stations = edr_stations(st, id)?;
+    // Demo collection keeps the ogc-expansion metadata shape,
+    // enriched with live station/parameter counts from geoedr.
+    if id == ogc_expansion::EDR_COLLECTION_ID {
+        let mut v = ogc_expansion::edr_collection_json();
+        let live = geoedr::collection_json(id, &stations);
+        if let (Some(obj), Some(live_obj)) = (v.as_object_mut(), live.as_object()) {
+            for key in [
+                "station_count",
+                "stations_with_known_position",
+                "parameter_names",
+                "extent",
+                "conformance_claimed",
+                "certification",
+            ] {
+                if let Some(val) = live_obj.get(key) {
+                    obj.insert(key.into(), val.clone());
+                }
+            }
+        }
+        return Some(v);
+    }
+    Some(geoedr::collection_json(id, &stations))
+}
+
+async fn ogc_edr_landing(State(st): State<Shared>) -> Json<Value> {
+    let collections: Vec<Value> = [
+        ogc_expansion::EDR_COLLECTION_ID,
+        geoedr::GEOSTREAM_COLLECTION_ID,
+    ]
+    .iter()
+    .filter_map(|id| edr_collection_value(&st, id))
+    .collect();
     Json(json!({
-        "title": "Taiwan GeoSecure EDR (demo stations, incremental, not certified)",
+        "title": "Taiwan GeoSecure GeoEDR (environmental data retrieval, incremental, not certified)",
+        "title_zh": "Taiwan GeoSecure GeoEDR（環境資料查詢，增量，未認證）",
+        "query_types": geoedr::QUERY_TYPES,
+        "collections": collections,
         "links": [
             {"href": "/ogc/edr", "rel": "self", "type": "application/json"},
             {"href": "/ogc/edr/collections", "rel": "data", "type": "application/json"},
+            {"href": "/api/edr", "rel": "describedby", "type": "application/json"},
             {"href": "/ogc/conformance", "rel": "conformance", "type": "application/json"}
         ],
+        "note_en": geoedr::NOT_CERTIFIED_NOTE_EN,
+        "note_zh": geoedr::NOT_CERTIFIED_NOTE_ZH,
+        "conformance_claimed": false,
         "certification": "not_certified"
     }))
 }
 
-async fn ogc_edr_collections() -> Json<Value> {
+async fn ogc_edr_collections(State(st): State<Shared>) -> Json<Value> {
+    let collections: Vec<Value> = [
+        ogc_expansion::EDR_COLLECTION_ID,
+        geoedr::GEOSTREAM_COLLECTION_ID,
+    ]
+    .iter()
+    .filter_map(|id| edr_collection_value(&st, id))
+    .collect();
     Json(json!({
-        "collections": [ogc_expansion::edr_collection_json()],
+        "collections": collections,
         "links": [{"href": "/ogc/edr/collections", "rel": "self", "type": "application/json"}],
+        "conformance_claimed": false,
         "certification": "not_certified"
     }))
 }
 
 async fn ogc_edr_collection(
+    State(st): State<Shared>,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    if id != ogc_expansion::EDR_COLLECTION_ID {
-        return Err(ogc_not_found("EDR collection", &id));
-    }
-    Ok(Json(ogc_expansion::edr_collection_json()))
+    edr_collection_value(&st, &id)
+        .map(Json)
+        .ok_or_else(|| ogc_not_found("EDR collection", &id))
 }
 
-#[derive(Deserialize)]
-struct EdrQuery {
-    coords: Option<String>,
-    #[serde(rename = "parameter-name")]
-    parameter_name: Option<String>,
-}
-
-fn edr_demo_stations(st: &Shared) -> Vec<(String, f64, f64, Value)> {
-    st.collections
-        .iter()
-        .find(|(c, _)| c.id == ogc_expansion::EDR_COLLECTION_ID)
-        .map(|(_, features)| {
-            features
-                .iter()
-                .filter_map(|f| {
-                    f.lon_lat()
-                        .map(|(lon, lat)| (f.id.clone(), lon, lat, f.to_json()))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn edr_check_collection(id: &str, q: &EdrQuery) -> Result<String, (StatusCode, Json<Value>)> {
-    if id != ogc_expansion::EDR_COLLECTION_ID {
-        return Err(ogc_not_found("EDR collection", id));
-    }
-    if let Some(p) = q.parameter_name.as_deref() {
-        if p != "demo_station" {
-            return Err(ogc_bad_request(
-                "unknown parameter-name (only demo_station is served)",
-            ));
+async fn edr_query(
+    st: Shared,
+    id: String,
+    kind: &'static str,
+    q: EdrQuery,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let stations = edr_stations(&st, &id).ok_or_else(|| ogc_not_found("EDR collection", &id))?;
+    let params = geoedr::parameter_names(&stations);
+    let parsed = geoedr::parse_query(kind, &q.raw(), &params)
+        .map_err(|e| (StatusCode::BAD_REQUEST, Json(e.to_json())))?;
+    let mut result = geoedr::execute(&id, &stations, &parsed);
+    if kind == "position" {
+        if let Some(nearest) = result["features"][0]["id"].as_str().map(str::to_string) {
+            if let Some(query) = result.get_mut("query").and_then(|v| v.as_object_mut()) {
+                query.insert("nearest_station".into(), json!(nearest));
+                // Backwards-compatible v0.5.0 field name.
+                query.insert("nearest_demo_station".into(), json!(nearest));
+            }
         }
     }
-    q.coords
-        .clone()
-        .ok_or_else(|| ogc_bad_request("coords query parameter is required"))
+    Ok(Json(result))
 }
 
 async fn ogc_edr_position(
@@ -1425,44 +1585,7 @@ async fn ogc_edr_position(
     Path(id): Path<String>,
     Query(q): Query<EdrQuery>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    let coords = edr_check_collection(&id, &q)?;
-    let (lon, lat) = ogc_expansion::parse_wkt_point(&coords)
-        .ok_or_else(|| ogc_bad_request("invalid coords, expected POINT(lon lat) in CRS84"))?;
-    let stations = edr_demo_stations(&st);
-    let nearest = stations
-        .iter()
-        .min_by(|a, b| {
-            geoprocess::haversine_m([lon, lat], [a.1, a.2])
-                .partial_cmp(&geoprocess::haversine_m([lon, lat], [b.1, b.2]))
-                .unwrap_or(std::cmp::Ordering::Equal)
-        })
-        .ok_or_else(|| {
-            (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(json!({"status": "cannot_judge", "error": "no demo station with known position"})),
-            )
-        })?;
-    let distance_m = geoprocess::haversine_m([lon, lat], [nearest.1, nearest.2]);
-    let mut feature = nearest.3.clone();
-    if let Some(props) = feature
-        .get_mut("properties")
-        .and_then(|p| p.as_object_mut())
-    {
-        props.insert("distance_m_approx".into(), json!(distance_m));
-        props.insert("demo".into(), json!(true));
-    }
-    Ok(Json(json!({
-        "type": "FeatureCollection",
-        "features": [feature],
-        "numberMatched": 1,
-        "numberReturned": 1,
-        "query": {"coords": coords, "crs": "CRS84", "nearest_demo_station": nearest.0, "distance_m_approx": distance_m},
-        "demo": true,
-        "note_en": "Nearest demo station (sample data, not live environmental data); unknown-position demo station is excluded.",
-        "note_zh": "最近示範站點（範例資料，非即時環境資料）；座標未知示範站不納入。",
-        "links": [{"href": format!("/ogc/edr/collections/{id}/position"), "rel": "self", "type": "application/geo+json"}],
-        "certification": "not_certified"
-    })))
+    edr_query(st, id, "position", q).await
 }
 
 async fn ogc_edr_area(
@@ -1470,35 +1593,69 @@ async fn ogc_edr_area(
     Path(id): Path<String>,
     Query(q): Query<EdrQuery>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    let coords = edr_check_collection(&id, &q)?;
-    let ring = ogc_expansion::parse_wkt_polygon(&coords).ok_or_else(|| {
-        ogc_bad_request("invalid coords, expected POLYGON((lon lat, ...)) in CRS84")
-    })?;
-    let polygon = geoprocess::Polygon {
-        exterior: ring,
-        holes: vec![],
-    };
-    let mut features = Vec::new();
-    for (_, lon, lat, feature) in edr_demo_stations(&st) {
-        let inside = geoprocess::point_in_polygon([lon, lat], &polygon)
-            .map(|loc| loc != geoprocess::Location::Outside)
-            .unwrap_or(false);
-        if inside {
-            features.push(feature);
-        }
-    }
-    Ok(Json(json!({
-        "type": "FeatureCollection",
-        "features": features,
-        "numberMatched": features.len(),
-        "numberReturned": features.len(),
-        "query": {"coords": coords, "crs": "CRS84"},
-        "demo": true,
-        "note_en": "Demo stations inside the polygon (sample data, not live environmental data).",
-        "note_zh": "多邊形內示範站點（範例資料，非即時環境資料）。",
-        "links": [{"href": format!("/ogc/edr/collections/{id}/area"), "rel": "self", "type": "application/geo+json"}],
-        "certification": "not_certified"
-    })))
+    edr_query(st, id, "area", q).await
+}
+
+async fn ogc_edr_radius(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<EdrQuery>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    edr_query(st, id, "radius", q).await
+}
+
+async fn ogc_edr_cube(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<EdrQuery>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    edr_query(st, id, "cube", q).await
+}
+
+async fn ogc_edr_trajectory(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<EdrQuery>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    edr_query(st, id, "trajectory", q).await
+}
+
+async fn edr_info(State(st): State<Shared>) -> Json<Value> {
+    let collections: Vec<Value> = [
+        ogc_expansion::EDR_COLLECTION_ID,
+        geoedr::GEOSTREAM_COLLECTION_ID,
+    ]
+    .iter()
+    .filter_map(|id| {
+        let stations = edr_stations(&st, id)?;
+        Some(json!({
+            "id": id,
+            "stations": stations.len(),
+            "stations_with_known_position": stations.iter().filter(|s| s.lon_lat.is_some()).count(),
+            "parameters": geoedr::parameter_names(&stations),
+            "observations": stations.iter().flat_map(|s| s.series.iter()).map(|x| x.observations.len()).sum::<usize>(),
+            "observations_with_value": stations.iter().flat_map(|s| s.series.iter()).flat_map(|x| x.observations.iter()).filter(|o| o.1.is_some()).count()
+        }))
+    })
+    .collect();
+    Json(json!({
+        "module": "geoedr",
+        "version": VERSION,
+        "query_types": geoedr::QUERY_TYPES,
+        "collections": collections,
+        "parameters_en": "coords WKT POINT/POLYGON/LINESTRING (CRS84 lon,lat only; other crs rejected, axis order never guessed); cube bbox=minLon,minLat,maxLon,maxLat (vertical z = cannot_judge); radius/trajectory within + within-units=m|km (trajectory corridor half-width, default 0); parameter-name comma list (unknown rejected); datetime instant or start/end with .. open ends (epoch or RFC 3339, naive = Asia/Taipei, exact/range match, never interpolated); f=geojson only.",
+        "parameters_zh": "coords 為 WKT POINT/POLYGON/LINESTRING（僅 CRS84 lon,lat；其他 crs 拒絕，絕不臆測軸序）；cube bbox=minLon,minLat,maxLon,maxLat（垂直 z 為 cannot_judge）；radius/trajectory within + within-units=m|km（trajectory 為走廊半寬，預設 0）；parameter-name 逗號清單（未知拒絕）；datetime 瞬時或 start/end（.. 為開放端；epoch 或 RFC 3339，無時區以 Asia/Taipei 解讀，精確/區間比對，絕不內插）；僅 f=geojson。",
+        "honesty_en": "Empty results and null values are cannot_judge (never zero, safe, or good); unknown-position stations are excluded and counted; demo-stations carry no observations. EDR queries are public reads; observations enter via GeoStream writes (x-api-key, 503 cannot_judge when keys unconfigured, 401 wrong key).",
+        "honesty_zh": "空結果與 null 測值標示 cannot_judge（絕不當作零、安全或良好）；座標未知站點排除並計數；demo-stations 無觀測值。EDR 查詢為公開讀取；觀測經 GeoStream 寫入（需 x-api-key，未設回 503 cannot_judge，錯鑰 401）。",
+        "note_en": geoedr::NOT_CERTIFIED_NOTE_EN,
+        "note_zh": geoedr::NOT_CERTIFIED_NOTE_ZH,
+        "conformance_claimed": false,
+        "certification": "not_certified",
+        "endpoints": ["/ogc/edr", "/ogc/edr/collections", "/ogc/edr/collections/{id}",
+            "/ogc/edr/collections/{id}/position", "/ogc/edr/collections/{id}/area",
+            "/ogc/edr/collections/{id}/radius", "/ogc/edr/collections/{id}/cube",
+            "/ogc/edr/collections/{id}/trajectory"]
+    }))
 }
 
 // ---- GeoStream API (v0.6.0) ------------------------------------------
@@ -2016,6 +2173,13 @@ fn router(state: Shared) -> Router {
         .route("/ogc/edr/collections/{id}", get(ogc_edr_collection))
         .route("/ogc/edr/collections/{id}/position", get(ogc_edr_position))
         .route("/ogc/edr/collections/{id}/area", get(ogc_edr_area))
+        .route("/ogc/edr/collections/{id}/radius", get(ogc_edr_radius))
+        .route("/ogc/edr/collections/{id}/cube", get(ogc_edr_cube))
+        .route(
+            "/ogc/edr/collections/{id}/trajectory",
+            get(ogc_edr_trajectory),
+        )
+        .route("/api/edr", get(edr_info))
         .route(
             "/api/catalog/sources",
             get(catalog_sources).post(catalog_create_source),
@@ -2582,18 +2746,20 @@ mod tests {
             Path("demo-stations".into()),
             Query(EdrQuery {
                 coords: Some("POINT(121.56 25.03)".into()),
-                parameter_name: None,
+                ..Default::default()
             }),
         )
         .await
         .unwrap();
         assert_eq!(pos["query"]["nearest_demo_station"], "demo-taipei");
+        assert_eq!(pos["status"], "cannot_judge");
+        assert_eq!(pos["conformance_claimed"], false);
         let Json(area) = ogc_edr_area(
             State(st.clone()),
             Path("demo-stations".into()),
             Query(EdrQuery {
                 coords: Some("POLYGON((121 24.5,122 24.5,122 25.5,121 25.5,121 24.5))".into()),
-                parameter_name: None,
+                ..Default::default()
             }),
         )
         .await
@@ -2604,7 +2770,7 @@ mod tests {
             Path("demo-stations".into()),
             Query(EdrQuery {
                 coords: Some("POINT(x y)".into()),
-                parameter_name: None,
+                ..Default::default()
             }),
         )
         .await
@@ -2617,6 +2783,186 @@ mod tests {
             .unwrap()
             .iter()
             .all(|i| i["conformance_claimed"] == false));
+    }
+
+    #[tokio::test]
+    async fn geoedr_five_queries_over_geostream_and_demo() {
+        let st = state_with_keys("alice:s3cret");
+        // Seed one real-shaped station + series directly in GeoStream
+        // (ingest path itself is covered by the GeoStream test).
+        {
+            let mut guard = st.stream.lock().unwrap();
+            guard
+                .add_thing(geostream::Thing {
+                    id: "mit-taipei".into(),
+                    name_zh: "MIT 台北站".into(),
+                    name_en: "MIT Taipei station".into(),
+                    description_zh: None,
+                    description_en: None,
+                    location: Some(geostream::Location {
+                        lon: 121.5654,
+                        lat: 25.0330,
+                    }),
+                    properties: json!({}),
+                    demo: false,
+                })
+                .unwrap();
+            guard
+                .add_datastream(geostream::Datastream {
+                    id: "mit-taipei-aqi".into(),
+                    thing_id: "mit-taipei".into(),
+                    name_zh: "AQI".into(),
+                    name_en: "AQI".into(),
+                    observed_property: "aqi".into(),
+                    observed_property_zh: None,
+                    observed_property_en: None,
+                    unit: "AQI".into(),
+                    sensor_zh: None,
+                    sensor_en: None,
+                    source: Some("test-mit".into()),
+                    demo: false,
+                })
+                .unwrap();
+            guard
+                .insert_observations(
+                    "mit-taipei-aqi",
+                    vec![
+                        geostream::Observation::new(1000, Some(42.0), None),
+                        geostream::Observation::new(2000, None, None),
+                    ],
+                )
+                .unwrap();
+        }
+        let coll = "geostream-observations".to_string();
+        let q = |coords: &str| EdrQuery {
+            coords: Some(coords.into()),
+            ..Default::default()
+        };
+        // position: nearest station with valued + null observations.
+        let Json(v) = ogc_edr_position(
+            State(st.clone()),
+            Path(coll.clone()),
+            Query(EdrQuery {
+                parameter_name: Some("aqi".into()),
+                ..q("POINT(121.56 25.03)")
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(v["features"][0]["id"], "mit-taipei");
+        assert_eq!(v["status"], "ok");
+        assert_eq!(v["observation_count"], 2);
+        assert_eq!(v["observations_with_value"], 1);
+        assert_eq!(v["conformance_claimed"], false);
+        assert_eq!(v["certification"], "not_certified");
+        // area / cube / radius / trajectory all match the station.
+        let Json(v) = ogc_edr_area(
+            State(st.clone()),
+            Path(coll.clone()),
+            Query(q("POLYGON((121 24.5,122 24.5,122 25.5,121 25.5,121 24.5))")),
+        )
+        .await
+        .unwrap();
+        assert!(v["numberMatched"].as_u64().unwrap() >= 1);
+        let Json(v) = ogc_edr_cube(
+            State(st.clone()),
+            Path(coll.clone()),
+            Query(EdrQuery {
+                bbox: Some("121,24.5,122,25.5".into()),
+                ..Default::default()
+            }),
+        )
+        .await
+        .unwrap();
+        assert!(v["numberMatched"].as_u64().unwrap() >= 1);
+        let Json(v) = ogc_edr_radius(
+            State(st.clone()),
+            Path(coll.clone()),
+            Query(EdrQuery {
+                within: Some("10".into()),
+                within_units: Some("km".into()),
+                parameter_name: Some("aqi".into()),
+                ..q("POINT(121.5654 25.033)")
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(v["features"][0]["id"], "mit-taipei");
+        let Json(v) = ogc_edr_trajectory(
+            State(st.clone()),
+            Path(coll.clone()),
+            Query(EdrQuery {
+                within: Some("5000".into()),
+                ..q("LINESTRING(121.301 24.9936,121.5654 25.033)")
+            }),
+        )
+        .await
+        .unwrap();
+        assert!(v["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["id"] == "mit-taipei"));
+        // datetime instant on the null point: cannot_judge, not zero.
+        let Json(v) = ogc_edr_position(
+            State(st.clone()),
+            Path(coll.clone()),
+            Query(EdrQuery {
+                datetime: Some("2000".into()),
+                ..q("POINT(121.5654 25.033)")
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(v["status"], "cannot_judge");
+        // Errors: unknown collection 404, unknown parameter 400,
+        // missing within 400, vertical cube 400.
+        assert_eq!(
+            ogc_edr_position(
+                State(st.clone()),
+                Path("nope".into()),
+                Query(q("POINT(121.5 25)"))
+            )
+            .await
+            .unwrap_err()
+            .0,
+            StatusCode::NOT_FOUND
+        );
+        let err = ogc_edr_position(
+            State(st.clone()),
+            Path(coll.clone()),
+            Query(EdrQuery {
+                parameter_name: Some("nope".into()),
+                ..q("POINT(121.5 25)")
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.0, StatusCode::BAD_REQUEST);
+        assert_eq!(err.1 .0["status"], "cannot_judge");
+        assert!(ogc_edr_radius(
+            State(st.clone()),
+            Path(coll.clone()),
+            Query(q("POINT(121.5 25)"))
+        )
+        .await
+        .is_err());
+        assert!(ogc_edr_cube(
+            State(st.clone()),
+            Path(coll.clone()),
+            Query(EdrQuery {
+                bbox: Some("121,24,0,122,26,100".into()),
+                ..Default::default()
+            }),
+        )
+        .await
+        .is_err());
+        // Collections + info list both collections, never certified.
+        let Json(cols) = ogc_edr_collections(State(st.clone())).await;
+        assert_eq!(cols["collections"].as_array().unwrap().len(), 2);
+        let Json(info) = edr_info(State(st)).await;
+        assert_eq!(info["module"], "geoedr");
+        assert_eq!(info["conformance_claimed"], false);
     }
 
     #[tokio::test]

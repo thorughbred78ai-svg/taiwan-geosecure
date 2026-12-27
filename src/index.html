@@ -16,8 +16,8 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
 <body>
 <button id="langBtn" onclick="toggleLang()">English</button>
 <h1 data-zh="Taiwan GeoSecure 地理空間資料基礎設施" data-en="Taiwan GeoSecure Geospatial Data Infrastructure"></h1>
-<p data-zh="九個模組：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、GeoStream 時間序列/感測整合（Thing/Datastream/Observation，未認證）、GeoRisk Evidence 可稽核分析結果紀錄、安全閘道（限流／金鑰／稽核）。v0.7.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
-   data-en="Nine modules: GeoTrust data integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS coordinate reference systems, OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), GeoStream time-series/sensor integration (Thing/Datastream/Observation, not certified), GeoRisk Evidence auditable analysis-result records, and Security Gateway (rate limit / API keys / audit). v0.7.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
+<p data-zh="十個模組：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、GeoStream 時間序列/感測整合（Thing/Datastream/Observation，未認證）、GeoRisk Evidence 可稽核分析結果紀錄、GeoEDR 環境資料查詢（position/area/radius/cube/trajectory，未認證）、安全閘道（限流／金鑰／稽核）。v0.9.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
+   data-en="Ten modules: GeoTrust data integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS coordinate reference systems, OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), GeoStream time-series/sensor integration (Thing/Datastream/Observation, not certified), GeoRisk Evidence auditable analysis-result records, GeoEDR environmental data retrieval (position/area/radius/cube/trajectory, not certified), and Security Gateway (rate limit / API keys / audit). v0.9.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
 <div class="card"><h2>GeoTrust</h2>
 <p data-zh="SHA-256 manifest 與來源追溯 hash chain；驗證失敗絕不假裝通過。" data-en="SHA-256 manifests and provenance hash chains; a failed verification is never reported as passing."></p>
 <code>POST /api/geotrust/verify</code></div>
@@ -40,8 +40,8 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
 <p data-zh="標準 collections / items 查詢，支援 bbox 與分頁（CRS84，lon,lat）。" data-en="Standard collections / items queries with bbox and pagination (CRS84, lon,lat)."></p>
 <code>GET /ogc/collections</code> <code>GET /ogc/collections/{id}/items</code></div>
 <div class="card"><h2 data-zh="OGC 擴充（增量，未認證）" data-en="OGC Expansion (incremental, not certified)"></h2>
-<p data-zh="Common landing/conformance/OpenAPI、Records（GeoCatalog datasets 搜尋）、Processes（四運算同步執行，需 x-api-key，未設回 503 cannot_judge）、Tiles（WorldCRS84Quad GeoJSON tile）、Connected Systems 與 EDR 示範站點。僅本機自測，未通過官方 OGC 符合性測試，不宣稱認證；示範資料非即時資料。"
-   data-en="Common landing/conformance/OpenAPI, Records (GeoCatalog dataset search), Processes (sync execution of the four operations, x-api-key required, 503 cannot_judge when unconfigured), Tiles (WorldCRS84Quad GeoJSON tiles), and Connected Systems / EDR demo stations. Self-tested locally only, no official OGC conformance test suite run, not certified; demo data is not live data."></p>
+<p data-zh="Common landing/conformance/OpenAPI、Records（GeoCatalog datasets 搜尋）、Processes（四運算同步執行，需 x-api-key，未設回 503 cannot_judge）、Tiles（WorldCRS84Quad GeoJSON tile）、Connected Systems 與 GeoEDR 環境資料查詢（見下卡）。僅本機自測，未通過官方 OGC 符合性測試，不宣稱認證；示範資料非即時資料。"
+   data-en="Common landing/conformance/OpenAPI, Records (GeoCatalog dataset search), Processes (sync execution of the four operations, x-api-key required, 503 cannot_judge when unconfigured), Tiles (WorldCRS84Quad GeoJSON tiles), and Connected Systems demo stations. Self-tested locally only, no official OGC conformance test suite run, not certified; demo data is not live data."></p>
 <code>GET /ogc</code> <code>GET /ogc/api</code> <code>GET /ogc/records/collections/geocatalog-datasets/items</code>
 <code>GET /ogc/processes</code> <code>GET /ogc/tileMatrixSets</code> <code>GET /ogc/systems</code> <code>GET /ogc/edr/collections</code>
 <div id="ogc"></div></div>
@@ -55,12 +55,20 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
    data-en="Standardized auditable analysis-result records: input dataset ids/versions/integrity refs (SHA-256 / GeoTrust manifest hash), algorithm and model versions (or explicit not-applicable), parameters, execution timestamp, output ref, bilingual limitations and uncertainty; evidence_id is the SHA-256 content hash. Missing evidence is cannot_judge (never safe/good); verification proves non-alteration and completeness only, not that a conclusion is correct. Writes require x-api-key (503 cannot_judge when unconfigured); the demo record is not a real analysis."></p>
 <code>GET /api/evidence</code> <code>GET /api/evidence/schema</code> <code>GET /api/evidence/records</code> <code>POST /api/evidence/records</code> <code>POST /api/evidence/validate</code> <code>POST /api/evidence/verify</code>
 <div id="evidence"></div></div>
+<div class="card"><h2>GeoEDR</h2>
+<p data-zh="環境資料查詢：依 OGC API - Environmental Data Retrieval 概念提供 position／area／radius／cube／trajectory 五種查詢，資料來自 GeoStream 觀測（含本機 MIT API 正規化歷線）與標示示範站點。增量實作、未認證（conformance_claimed=false）；空結果與 null 測值標示 cannot_judge（不代表安全/良好），絕不內插；僅 CRS84 lon,lat，其他 crs 拒絕不臆測軸序。查詢公開讀取，觀測寫入經 GeoStream 需 x-api-key，未設回 503 cannot_judge。"
+   data-en="Environmental data retrieval: position / area / radius / cube / trajectory queries following OGC API - Environmental Data Retrieval concepts, over GeoStream observations (including series normalized from local MIT APIs) and labelled demo stations. Incremental, not certified (conformance_claimed=false); empty results and null values are cannot_judge (never safe/good) and never interpolated; CRS84 lon,lat only, other crs values rejected without guessing axis order. Queries are public reads; observation writes go through GeoStream with x-api-key (503 cannot_judge when unconfigured)."></p>
+<code>GET /api/edr</code> <code>GET /ogc/edr/collections</code> <code>GET /ogc/edr/collections/geostream-observations/position?coords=POINT(121.56%2025.03)</code>
+<code>GET /ogc/edr/collections/geostream-observations/radius?coords=POINT(121.56%2025.03)&amp;within=50&amp;within-units=km</code>
+<code>GET /ogc/edr/collections/geostream-observations/cube?bbox=121,24,122,26</code>
+<code>GET /ogc/edr/collections/geostream-observations/trajectory?coords=LINESTRING(121.3%2024.99,121.56%2025.03)&amp;within=5000</code>
+<div id="edr"></div></div>
 <div class="card"><h2 data-zh="安全閘道" data-en="Security Gateway"></h2>
 <p data-zh="API 金鑰僅以雜湊儲存、token bucket 限流、稽核紀錄不含金鑰。" data-en="API keys stored only as hashes, token-bucket rate limiting, audit records never contain keys."></p>
 <code>GET /api/gateway/audit</code></div>
 <p><span data-zh="狀態" data-en="Status"></span>: <code id="health">…</code></p>
 <script>
-let lang='zh';let catalogData=null;let processData=null;let crsData=null;let ogcData=null;let streamData=null;let evidenceData=null;
+let lang='zh';let catalogData=null;let processData=null;let crsData=null;let ogcData=null;let streamData=null;let evidenceData=null;let edrData=null;
 function renderCatalog(){const el=document.getElementById('catalog');if(!catalogData){el.textContent='…';return;}
 if(!catalogData.length){el.textContent=lang==='zh'?'目前無資料集':'No datasets registered';return;}
 el.innerHTML='';catalogData.forEach(d=>{const row=document.createElement('p');
@@ -71,7 +79,7 @@ row.textContent=title+' · '+(lang==='zh'?'授權':'License')+': '+lic+' · '+(l
 el.appendChild(row);});}
 function apply(){document.querySelectorAll('[data-zh]').forEach(e=>e.textContent=e.dataset[lang]);
 document.getElementById('langBtn').textContent=lang==='zh'?'English':'繁體中文';
-document.documentElement.lang=lang==='zh'?'zh-Hant':'en';renderCatalog();renderProcess();renderCrs();renderOgc();renderStream();renderEvidence();}
+document.documentElement.lang=lang==='zh'?'zh-Hant':'en';renderCatalog();renderProcess();renderCrs();renderOgc();renderStream();renderEvidence();renderEdr();}
 function toggleLang(){lang=lang==='zh'?'en':'zh';apply();}
 apply();
 function renderProcess(){const el=document.getElementById('process');if(!processData){el.textContent='…';return;}
@@ -103,6 +111,18 @@ evidenceData.items.forEach(r=>{const row=document.createElement('p');
 const title=lang==='zh'?r.title_zh:r.title_en;
 row.textContent=title+' · '+r.status+' · '+(lang==='zh'?'演算法':'Algorithm')+': '+r.algorithm.id+' '+r.algorithm.version+' · '+(lang==='zh'?'不確定性':'Uncertainty')+': '+r.uncertainty_level+(r.warnings.length?' · '+(lang==='zh'?'缺漏':'Missing')+': '+r.warnings.join(', '):'')+(r.demo?(lang==='zh'?'（示範資料）':' (demo data)'):'');
 el.appendChild(row);});}
+function renderEdr(){const el=document.getElementById('edr');if(!el)return;if(!edrData){el.textContent='…';return;}
+el.innerHTML='';const head=document.createElement('p');
+head.textContent=(lang==='zh'?'查詢型別：':'Query types: ')+edrData.query_types.join(', ')
++' · '+(lang==='zh'?'認證狀態：':'Certification: ')+edrData.certification;
+el.appendChild(head);
+edrData.collections.forEach(c=>{const row=document.createElement('p');
+row.textContent=c.id+' · '+(lang==='zh'?'站點：':'Stations: ')+c.stations
++' · '+(lang==='zh'?'參數：':'Parameters: ')+(c.parameters.join(', ')||'cannot_judge')
++' · '+(lang==='zh'?'觀測：':'Observations: ')+c.observations_with_value+'/'+c.observations;
+el.appendChild(row);});}
+fetch('/api/edr').then(r=>r.json()).then(j=>{edrData=j;renderEdr();})
+.catch(()=>{edrData={query_types:[],certification:'cannot_judge',collections:[]};renderEdr();});
 fetch('/api/evidence').then(r=>r.json()).then(info=>fetch('/api/evidence/records').then(r=>r.json()).then(j=>{evidenceData={records:info.records,cannot_judge:info.cannot_judge_records,schema:info.schema_version,items:j.records};renderEvidence();}))
 .catch(()=>{evidenceData={records:'cannot_judge',cannot_judge:'cannot_judge',schema:'cannot_judge',items:[]};renderEvidence();});
 fetch('/api/stream').then(r=>r.json()).then(info=>fetch('/api/stream/datastreams').then(r=>r.json()).then(j=>{streamData={things:info.things,datastreams:info.datastreams,observations:info.observations,certification:info.certification,items:j.datastreams};renderStream();}))

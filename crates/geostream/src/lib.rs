@@ -625,6 +625,16 @@ impl StreamStore {
         Ok((inserted, updated))
     }
 
+    /// All registered Things (clones), for GeoEDR station building.
+    pub fn all_things(&self) -> Vec<Thing> {
+        self.things.values().cloned().collect()
+    }
+
+    /// All registered Datastreams (clones), for GeoEDR parameters.
+    pub fn all_datastreams(&self) -> Vec<Datastream> {
+        self.datastreams.values().cloned().collect()
+    }
+
     pub fn thing(&self, id: &str) -> Option<&Thing> {
         self.things.get(id)
     }

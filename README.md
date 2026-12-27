@@ -17,8 +17,8 @@ time-series/sensor integration: Thing/Datastream/Observation model
 adopting the vocabulary shared by OGC SensorThings API and OGC API -
 Connected Systems, time-range queries, statistics, CSV export, and
 normalizers for local MIT time-series APIs; **not certified**, no
-SensorThings/Connected Systems conformance claimed), **GeoRisk Evidence** (standardized auditable analysis-result records: input dataset ids/versions/integrity refs, algorithm/model versions, parameters, execution timestamp, output ref, bilingual limitations and uncertainty, SHA-256 content hash; missing evidence is `cannot_judge`, never a safety verdict), and **Security Gateway** (hashed API keys, token-bucket rate limiting, audit log).
-v0.7.0 compiles, tests, verifies data integrity, serves a basic OGC API plus
+SensorThings/Connected Systems conformance claimed), **GeoRisk Evidence** (standardized auditable analysis-result records: input dataset ids/versions/integrity refs, algorithm/model versions, parameters, execution timestamp, output ref, bilingual limitations and uncertainty, SHA-256 content hash; missing evidence is `cannot_judge`, never a safety verdict), **GeoEDR** (environmental data retrieval following OGC API - Environmental Data Retrieval concepts: `position`/`area`/`radius`/`cube`/`trajectory` queries over GeoStream observations plus labelled demo stations; incremental, **not certified**, `conformance_claimed: false`; empty/null is `cannot_judge`, never interpolated), and **Security Gateway** (hashed API keys, token-bucket rate limiting, audit log).
+v0.9.0 compiles, tests, verifies data integrity, serves a basic OGC API plus
 incremental Records/Processes/Tiles/Connected Systems/EDR foundation
 endpoints, a
 dataset catalog, and spatial processing, and passes basic security checks (cargo audit, secret
@@ -50,6 +50,12 @@ curl localhost:8937/api/stream/datastreams/demo-rainfall/stats
 curl localhost:8937/api/evidence
 curl localhost:8937/api/evidence/schema
 curl localhost:8937/api/evidence/records
+curl localhost:8937/api/edr
+curl localhost:8937/ogc/edr/collections
+curl 'localhost:8937/ogc/edr/collections/geostream-observations/position?coords=POINT(121.56%2025.03)'
+curl 'localhost:8937/ogc/edr/collections/geostream-observations/radius?coords=POINT(121.56%2025.03)&within=50&within-units=km'
+curl 'localhost:8937/ogc/edr/collections/geostream-observations/cube?bbox=121,24,122,26'
+curl 'localhost:8937/ogc/edr/collections/geostream-observations/trajectory?coords=LINESTRING(121.3%2024.99,121.56%2025.03)&within=5000'
 ```
 
 API keys (never commit): copy `.env.example` to a mode-600 env file and set
@@ -75,7 +81,7 @@ area of use), not for cadastral/cm surveying — see `docs/CRS.md`. Demo catalog
 is sample data, not official agency data; unknown positions stay
 `geometry: null`, and unknown license/spatial/temporal metadata is reported
 as `cannot_judge`, never guessed. The catalog, processing history, GeoStream store, and GeoRisk Evidence store are in-memory in
-v0.7.0: restarting resets them to the seeded demo data (persistence is
+v0.9.0: restarting resets them to the seeded demo data (persistence is
 a later stage). GeoStream writes (`POST /api/stream/*`, including
 `/api/stream/normalize`) require `x-api-key` (503 cannot_judge when
 unconfigured); reads are public. Empty series and null results are
@@ -101,7 +107,26 @@ missing integrity refs, a model version, an output hash, limitations,
 uncertainty, or a caller-supplied execution timestamp is stored as
 `cannot_judge` — verification proves non-alteration and completeness
 only, never that a conclusion is correct or safe. See
-`docs/EVIDENCE.md`.
+`docs/EVIDENCE.md`. GeoEDR queries (`GET /ogc/edr/collections/{id}/position|area|radius|cube|trajectory`,
+info at `GET /api/edr`) follow OGC API - Environmental Data
+Retrieval concepts over two collections: `geostream-observations`
+(GeoStream Things/Datastreams/Observations, including series
+normalized from local MIT APIs) and `demo-stations` (labelled
+sample, no observations). Common parameters: `parameter-name`
+(comma list, unknown rejected), `datetime` instant or
+`start/end` interval with `..` open ends (epoch or RFC 3339,
+naive = Asia/Taipei, exact/range match, never interpolated),
+`within`/`within-units=m|km` for radius and trajectory corridor,
+cube `bbox` (vertical z = `cannot_judge`), CRS84 lon,lat only
+(other `crs` rejected, axis order never guessed), GeoJSON only.
+Empty results and null values are `cannot_judge` (never zero,
+safe, or good); unknown-position stations are excluded and
+counted. Queries are public reads; observations enter only via
+GeoStream writes (`x-api-key`, 503 cannot_judge when
+unconfigured, 401 wrong key) — GeoEDR fetches nothing upstream.
+Incremental and not certified (`conformance_claimed: false`); see
+`docs/GEOEDR.md`, including the 2026-12-27 MIT API verification
+(`examples/verify_geoedr.py`).
 
 ## Architecture
 
@@ -115,6 +140,7 @@ only, never that a conclusion is correct or safe. See
 | `crates/ogc-expansion` | Incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation (not certified) |
 | `crates/geostream` | Thing/Datastream/Observation time-series/sensor integration, statistics, CSV, MIT API normalizers (not certified) |
 | `crates/georisk-evidence` | Standardized auditable analysis-result records (input ids/versions/integrity refs, algorithm/model versions, parameters, execution timestamp, output ref, limitations, uncertainty, content hash) |
+| `crates/geoedr` | GeoEDR environmental data retrieval: OGC EDR position/area/radius/cube/trajectory query concepts over GeoStream observations (incremental, not certified) |
 | `crates/security-gateway` | Hashed keys, rate limiter, audit ring |
 | root binary | axum server, mimalloc, systemd socket activation, idle exit |
 
@@ -138,8 +164,8 @@ Common/Records/Processes/Tiles/Connected Systems/EDR 基礎端點，僅本機
 時間序列/感測整合：Thing/Datastream/Observation 模型，採用 OGC
 SensorThings API 與 OGC API - Connected Systems 共通詞彙，時間範圍
 查詢、統計、CSV 匯出、本機 MIT 時間序列正規化器；**未認證**，不宣稱
-SensorThings/Connected Systems 符合性）、**GeoRisk Evidence**（標準化可稽核分析結果紀錄：輸入資料集 id/版本/完整性參照、演算法/模型版本、參數、執行時間戳、輸出參照、雙語限制與不確定性、SHA-256 內容雜湊；缺證據標示 cannot_judge，絕非安全判定）、**安全閘道**（金鑰雜湊
-儲存、token bucket 限流、稽核紀錄）。v0.7.0 可編譯、可測試、可驗證資料
+SensorThings/Connected Systems 符合性）、**GeoRisk Evidence**（標準化可稽核分析結果紀錄：輸入資料集 id/版本/完整性參照、演算法/模型版本、參數、執行時間戳、輸出參照、雙語限制與不確定性、SHA-256 內容雜湊；缺證據標示 cannot_judge，絕非安全判定）、**GeoEDR**（依 OGC API - Environmental Data Retrieval 概念的環境資料查詢：以 GeoStream 觀測與標示示範站點提供 `position`/`area`/`radius`/`cube`/`trajectory` 五種查詢；增量實作、**未認證**、`conformance_claimed: false`；空/null 標示 `cannot_judge`，絕不內插）、**安全閘道**（金鑰雜湊
+儲存、token bucket 限流、稽核紀錄）。v0.9.0 可編譯、可測試、可驗證資料
 完整性、提供基本 OGC API 與增量 Records/Processes/Tiles/Connected
 Systems/EDR 基礎端點、資料目錄與空間分析、通過基本資安檢查（cargo audit、
 secret scan、cosign 簽章 Release）。創作者 HHHuang，MIT。
@@ -160,7 +186,7 @@ TWD97/WGS84）或未知 CRS 回 `400 cannot_judge` 絕不臆測，EPSG:3825
 （zone 119）不以 zone 121 代替。轉換精度約 1 m 等級（EPSG:3830
 零位移基準轉換；投影級數於適用範圍內 <1 mm），不適用地籍／公分級
 測量，詳見 `docs/CRS.md`。
-v0.7.0 目錄、處理歷史、GeoStream 與 GeoRisk Evidence 儲存為記憶體內儲存，重啟後回復
+v0.9.0 目錄、處理歷史、GeoStream 與 GeoRisk Evidence 儲存為記憶體內儲存，重啟後回復
 示範資料（持久化為後續階段）。GeoStream 寫入（POST /api/stream/*，
 含 /api/stream/normalize）需 x-api-key（未設回 503 cannot_judge），
 讀取公開。空歷線與 null 測值標示 cannot_judge（不代表安全/良好，
@@ -180,12 +206,12 @@ Evidence 寫入（POST /api/evidence/records|validate|verify）需
 x-api-key（未設回 503 cannot_judge），讀取公開；缺完整性參照、模型
 版本、輸出雜湊、限制、不確定性或呼叫端執行時間戳的紀錄以
 cannot_judge 儲存——驗證僅證明未竄改與完整性，不證明結論正確或
-安全。詳見 docs/EVIDENCE.md。
+安全。詳見 docs/EVIDENCE.md。GeoEDR 查詢（GET /ogc/edr/collections/{id}/position|area|radius|cube|trajectory，資訊 GET /api/edr）依 OGC API - Environmental Data Retrieval 概念提供兩 collection：geostream-observations（GeoStream Thing/Datastream/Observation，含本機 MIT API 正規化歷線）與 demo-stations（標示示範、無觀測）。共通參數：parameter-name（逗號清單，未知拒絕）、datetime 瞬時或 start/end 區間（.. 開放端；epoch 或 RFC 3339，無時區以 Asia/Taipei 解讀，精確/區間比對，絕不內插）、radius 與 trajectory 走廊 within/within-units=m|km、cube bbox（垂直 z 為 cannot_judge）、僅 CRS84 lon,lat（其他 crs 拒絕，絕不臆測軸序）、僅 GeoJSON。空結果與 null 測值標示 cannot_judge（絕不當作零、安全或良好）；座標未知站點排除並計數。查詢為公開讀取；觀測僅經 GeoStream 寫入（需 x-api-key，未設回 503 cannot_judge，錯鑰 401），GeoEDR 本身不抓取上游。增量實作未認證（conformance_claimed: false），詳見 docs/GEOEDR.md（含 2026-12-27 MIT API 驗證 examples/verify_geoedr.py）。
 
 ## 資安與信任
 
 SECURITY.md、docs/BUILD.md、docs/PRIVACY.md、docs/SBOM.md、docs/AUDIT.md、
-docs/CRS.md、docs/OGC.md、docs/GEOSTREAM.md、docs/EVIDENCE.md；Release 附 SHA256SUMS 與 cosign bundle（以 repo 內
+docs/CRS.md、docs/OGC.md、docs/GEOSTREAM.md、docs/EVIDENCE.md、docs/GEOEDR.md；Release 附 SHA256SUMS 與 cosign bundle（以 repo 內
 cosign.pub 驗證）。Renovate 停用、Dependabot 啟用。
 
 <!-- MODULES:START -->

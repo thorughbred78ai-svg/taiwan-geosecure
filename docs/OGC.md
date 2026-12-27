@@ -1,4 +1,4 @@
-# OGC API expansion (v0.5.0) / OGC API 擴充
+# OGC API expansion (v0.5.0, GeoEDR v0.9.0) / OGC API 擴充
 
 Incremental foundation endpoints, self-tested locally only.
 **Not certified**: no official OGC conformance test suite has been
@@ -25,7 +25,7 @@ v0.1.0 起已實作的 OGC API Features 類別；擴充標準列於
 | Processes | `GET /ogc/processes`, `GET /ogc/processes/{id}`, `POST /ogc/processes/{id}/execution` | Sync execution wrapping GeoProcess `point-in-polygon` / `intersection` / `buffer` / `spatial-filter`; body `{"inputs": {...}}` (bare inputs also accepted); `x-api-key` required, `503 cannot_judge` when keys unconfigured, `401` bad key; no async jobs |
 | Tiles | `GET /ogc/tileMatrixSets`, `GET /ogc/tileMatrixSets/WorldCRS84Quad`, `GET /ogc/collections/{id}/tiles`, `GET /ogc/collections/{id}/tiles/WorldCRS84Quad/{z}/{row}/{col}` | GeoJSON vector tiles, levels 0–18; point features inside the tile only, unknown geometry excluded; out-of-range tile = 400 |
 | Connected Systems | `GET /ogc/systems`, `GET /ogc/systems/{id}`, `GET /ogc/systems/{id}/datastreams`, `.../datastreams/{dsId}/observations` | Demo systems/datastreams, explicitly sample data; observations return an honest empty `cannot_judge` result — no live or fabricated values |
-| EDR | `GET /ogc/edr`, `GET /ogc/edr/collections`, `GET /ogc/edr/collections/demo-stations`, `.../position?coords=POINT(lon lat)`, `.../area?coords=POLYGON((lon lat,...))` | Demo stations only; position = nearest demo station + `distance_m_approx`; area = demo stations inside polygon; optional `parameter-name=demo_station` only |
+| EDR (GeoEDR v0.9.0) | `GET /ogc/edr`, `GET /ogc/edr/collections`, `GET /ogc/edr/collections/{id}`, `.../position`, `.../area`, `.../radius`, `.../cube`, `.../trajectory`; info `GET /api/edr` | Two collections: `geostream-observations` (GeoStream observations incl. MIT-normalized series) + `demo-stations` (labelled sample, no observations). `parameter-name`/`datetime`/`within`/`bbox` per docs/GEOEDR.md; empty/null = cannot_judge; CRS84 only; GeoJSON only; not certified |
 
 ## Interoperability check / 互通驗證 (2026-12-27, Omarchy loopback)
 
@@ -56,7 +56,10 @@ Records/Tiles/EDR GeoJSON 輸出結構相容。此為本機服務結構互通
 
 - No async process jobs, no CQL2 filter language, no HTML
   representations, single tile matrix set (WorldCRS84Quad), no
-  raster/MVT tiles, demo-only Connected Systems/EDR data.
+  raster/MVT tiles, demo-only Connected Systems data.
+- GeoEDR: no CoverageJSON/NetCDF, no locations/instances query
+  types, no vertical dimension, no interpolation/gridding;
+  station-point data as registered in GeoStream (docs/GEOEDR.md).
 - Records/Processes/Tiles/Connected Systems/EDR are foundation
   subsets; full standard coverage is future work, one stage at a
   time, and conformance will only be claimed after official tests.

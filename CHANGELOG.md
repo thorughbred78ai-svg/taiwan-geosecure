@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.9.0 — 2026-12-27
+- GeoEDR (`crates/geoedr`): environmental data retrieval following
+  OGC API - Environmental Data Retrieval concepts — `position` /
+  `area` / `radius` / `cube` / `trajectory` queries over two
+  collections: `geostream-observations` (GeoStream
+  Thing/Datastream/Observation data, including series normalized
+  from local MIT APIs) and `demo-stations` (labelled sample, no
+  observations). Common parameters: `parameter-name` comma list
+  (unknown rejected 400; only stations serving a requested
+  parameter are candidates), `datetime` instant or `start/end`
+  interval with `..` open ends (epoch/RFC 3339, naive =
+  Asia/Taipei, exact/range match, never interpolated),
+  `within`/`within-units=m|km` (radius; trajectory corridor
+  half-width, default 0), cube `bbox` (6-value vertical z bbox =
+  400 cannot_judge, never silently ignored), CRS84 lon,lat only
+  (other `crs` = 400, axis order never guessed), GeoJSON only
+  (CoverageJSON/NetCDF = 400). `GET /api/edr` module info;
+  bilingual GeoEDR UI card.
+- Honest limits: incremental, self-tested locally only, NOT
+  certified — every response carries `conformance_claimed: false`
+  / `certification: "not_certified"` and `/ogc/conformance` still
+  claims only OGC API Features. Empty results and null values are
+  `cannot_judge` (never zero, safe, or good); unknown-position
+  stations are excluded and counted; distances are labelled
+  `distance_m_approx`. Queries are public reads; observations
+  enter only via GeoStream writes (x-api-key, 503 cannot_judge
+  when keys unconfigured, 401 wrong key); GeoEDR fetches nothing
+  upstream. In-memory store (restart resets to demo seed).
+  See docs/GEOEDR.md.
+- MIT API verification (2026-12-27, Omarchy loopback,
+  examples/verify_geoedr.py): taiwan-water-hub Shihmen Reservoir storage_pct 23 points (mean
+  99.73%), taiwan-water-level-alert station 3764200RV20002
+  river_level 15 points (mean 0.109 m) — position/area/radius/
+  cube/trajectory all matched with valued observations (trajectory
+  38 observations across both stations); taiwan-air-quality
+  national_avg_aqi 0 points cannot_judge (no MOENV key) and
+  taiwan-tdx-status availability_pct 5 points (mean 62.5%) are
+  aggregate series with no station location, honestly excluded
+  (matched 0, cannot_judge, excluded_unknown_position 1) rather
+  than placed at a fabricated point. Error cases 404/400/401 and
+  no-key write 503 verified; all checks ok.
+- Bilingual README/API/SKILL/AGENTS/SBOM/MCP/examples sync;
+  workspace version 0.9.0; Renovate stays disabled
+  (`enabled: false`); mimalloc + socket activation unchanged.
+
 ## 0.8.0 — 2026-12-27
 - Six-module classification of 56 public MIT projects (foundation 8 /
   water 18 / disaster 6 / transport 5 / livelihood 8 / public-works 11)

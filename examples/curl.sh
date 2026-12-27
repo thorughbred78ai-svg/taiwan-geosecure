@@ -26,6 +26,12 @@ curl -s "$BASE/api/stream/datastreams/demo-rainfall/observations.csv"; echo
 curl -s "$BASE/api/evidence"; echo
 curl -s "$BASE/api/evidence/schema"; echo
 curl -s "$BASE/api/evidence/records"; echo
+curl -s "$BASE/api/edr"; echo
+curl -s "$BASE/ogc/edr/collections"; echo
+curl -s "$BASE/ogc/edr/collections/geostream-observations/position?coords=POINT(121.56%2025.03)"; echo
+curl -s "$BASE/ogc/edr/collections/geostream-observations/radius?coords=POINT(121.56%2025.03)&within=50&within-units=km"; echo
+curl -s "$BASE/ogc/edr/collections/geostream-observations/cube?bbox=121,24,122,26"; echo
+curl -s "$BASE/ogc/edr/collections/geostream-observations/trajectory?coords=LINESTRING(121.3%2024.99,121.56%2025.03)&within=5000"; echo
 # Live MIT normalization check (needs a local test key in env):
 # GEOSEcure_API_KEY=... python3 examples/verify_mit_timeseries.py
 # Authenticated (set GEOSEcure_API_KEY locally, never commit):

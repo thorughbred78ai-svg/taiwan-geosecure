@@ -33,9 +33,13 @@ Base: `http://127.0.0.1:8937` (loopback default).
 | GET | `/ogc/systems/{id}` | – | demo system |
 | GET | `/ogc/systems/{id}/datastreams` | – | demo datastreams (sample metadata only) |
 | GET | `/ogc/systems/{id}/datastreams/{dsId}/observations` | – | honest empty cannot_judge (no fabricated values) |
-| GET | `/ogc/edr`, `/ogc/edr/collections`, `/ogc/edr/collections/{id}` | – | EDR landing/collections (demo stations) |
-| GET | `/ogc/edr/collections/{id}/position` | – | `coords=POINT(lon lat)` → nearest demo station + distance_m_approx |
-| GET | `/ogc/edr/collections/{id}/area` | – | `coords=POLYGON((lon lat,...))` → demo stations inside |
+| GET | `/api/edr` | – | GeoEDR module info/counts/parameter rules (bilingual, not certified) |
+| GET | `/ogc/edr`, `/ogc/edr/collections`, `/ogc/edr/collections/{id}` | – | EDR landing/collections: `geostream-observations` + `demo-stations` (parameter_names, data_queries) |
+| GET | `/ogc/edr/collections/{id}/position` | – | `coords=POINT(lon lat)` → nearest station serving parameter-name + distance_m_approx + observations |
+| GET | `/ogc/edr/collections/{id}/area` | – | `coords=POLYGON((lon lat,...))` → stations inside + observations |
+| GET | `/ogc/edr/collections/{id}/radius` | – | `coords=POINT(lon lat)&within=<n>&within-units=m\|km` → stations within radius, nearest first |
+| GET | `/ogc/edr/collections/{id}/cube` | – | `bbox=minLon,minLat,maxLon,maxLat` → stations in box (6-value z bbox = 400 cannot_judge) |
+| GET | `/ogc/edr/collections/{id}/trajectory` | – | `coords=LINESTRING(lon lat,...)&within=<corridor m>` → stations within corridor, nearest first |
 | GET | `/api/process` | – | GeoProcess operations + limitations |
 | POST | `/api/process/point-in-polygon` | x-api-key | `{crs, point, polygon}` → inside/outside/boundary + process_record |
 | POST | `/api/process/intersection` | x-api-key | `{crs, subject, clip}` → geometry/null + area_m2_approx |
@@ -77,7 +81,7 @@ reported under `completeness` as `cannot_judge`, never guessed. OGC expansion (C
 incremental and not certified; `conformsTo` lists only OGC API Features
 classes, expansion standards carry `conformance_claimed: false` — see
 docs/OGC.md. Catalog, process history, the GeoStream store, and the GeoRisk
-Evidence store are in-memory (v0.7.0); restart resets all to demo
+Evidence store are in-memory (v0.9.0); restart resets all to demo
 seeds. GeoStream
 (Thing/Datastream/Observation) adopts SensorThings/Connected Systems
 vocabulary only — not certified, no conformance claimed; empty series
@@ -104,7 +108,20 @@ looking TWD97 input is refused, never auto-swapped. Accuracy ~1 m
 class (EPSG:3830 null datum transformation; projection <1 mm in area
 of use), not cadastral/cm surveying. See docs/CRS.md.
 
-Errors: 400 invalid field/bbox/manifest mismatch/evidence claim, 401 bad key, 404 unknown
+GeoEDR (OGC API - Environmental Data Retrieval concepts,
+incremental, not certified, `conformance_claimed: false`): common
+query parameters `parameter-name=a,b` (unknown = 400),
+`datetime` instant or `start/end` with `..` open ends (epoch or
+RFC 3339, naive = Asia/Taipei, exact/range match, never
+interpolated), `crs=CRS84` only (other crs = 400, axis order
+never guessed), `f=geojson` only (CoverageJSON/NetCDF = 400).
+Empty results and null values are `cannot_judge` (never zero,
+safe, or good); unknown-position stations are excluded and
+counted; demo-stations have no observations. Queries are public
+reads; observations enter via GeoStream writes (x-api-key, 503
+cannot_judge unconfigured, 401 wrong key). See docs/GEOEDR.md.
+
+Errors: 400 invalid field/bbox/manifest mismatch/evidence claim/EDR query, 401 bad key, 404 unknown
 source/dataset/collection/thing/datastream/evidence record, 409 duplicate
 source/dataset/version/thing/datastream, 413 GeoStream/evidence capacity, 429 rate
 limit, 503 cannot_judge (keys unconfigured). Catalog errors include a

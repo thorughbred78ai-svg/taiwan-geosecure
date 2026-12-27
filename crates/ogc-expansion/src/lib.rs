@@ -45,7 +45,7 @@ pub fn landing_json() -> Value {
             {"href": "/ogc/processes", "rel": "data", "type": "application/json", "title": "Processes (GeoProcess, sync execution)"},
             {"href": "/ogc/tileMatrixSets", "rel": "data", "type": "application/json", "title": "Tile matrix sets"},
             {"href": "/ogc/systems", "rel": "data", "type": "application/geo+json", "title": "Connected Systems (demo systems)"},
-            {"href": "/ogc/edr/collections", "rel": "data", "type": "application/json", "title": "EDR collections (demo stations)"}
+            {"href": "/ogc/edr/collections", "rel": "data", "type": "application/json", "title": "EDR collections (GeoEDR position/area/radius/cube/trajectory, not certified)"}
         ],
         "certification": "not_certified",
         "note_en": NOT_CERTIFIED_NOTE_EN,
@@ -105,9 +105,13 @@ pub fn openapi_json(version: &str) -> Value {
             "/ogc/systems": get("Connected Systems demo systems"),
             "/ogc/systems/{id}": get("Demo system"),
             "/ogc/systems/{id}/datastreams": get("Demo datastreams (sample metadata, no live observations)"),
-            "/ogc/edr/collections": get("EDR collections (demo stations)"),
-            "/ogc/edr/collections/{id}/position": get("EDR position query: coords=POINT(lon lat)"),
-            "/ogc/edr/collections/{id}/area": get("EDR area query: coords=POLYGON((lon lat,...))")
+            "/ogc/edr/collections": get("EDR collections (demo-stations + geostream-observations; GeoEDR, not certified)"),
+            "/ogc/edr/collections/{id}": get("EDR collection metadata (parameter_names, data_queries)"),
+            "/ogc/edr/collections/{id}/position": get("EDR position query: coords=POINT(lon lat), parameter-name, datetime"),
+            "/ogc/edr/collections/{id}/area": get("EDR area query: coords=POLYGON((lon lat,...)), parameter-name, datetime"),
+            "/ogc/edr/collections/{id}/radius": get("EDR radius query: coords=POINT(lon lat), within, within-units=m|km"),
+            "/ogc/edr/collections/{id}/cube": get("EDR cube query: bbox=minLon,minLat,maxLon,maxLat (vertical z = cannot_judge)"),
+            "/ogc/edr/collections/{id}/trajectory": get("EDR trajectory query: coords=LINESTRING(lon lat,...), within corridor metres")
         }
     })
 }
@@ -435,8 +439,9 @@ pub fn edr_collection_json() -> Value {
         "id": EDR_COLLECTION_ID,
         "title": "Demo stations (sample data, not official) / 示範站點（範例資料，非官方）",
         "title_en": "Demo stations (sample data, not official)",
-        "description": "EDR foundation over demo stations; position returns the nearest demo station with distance, area returns demo stations inside a polygon. No live environmental data.",
-        "description_en": "EDR foundation over demo stations; position returns the nearest demo station with distance, area returns demo stations inside a polygon. No live environmental data.",
+        "description": "GeoEDR queries (position/area/radius/cube/trajectory, incremental, not certified) over labelled demo stations; no live environmental observations, status cannot_judge. Real observations: geostream-observations collection.",
+        "description_en": "GeoEDR queries (position/area/radius/cube/trajectory, incremental, not certified) over labelled demo stations; no live environmental observations, status cannot_judge. Real observations: geostream-observations collection.",
+        "description_zh": "以標示示範站點提供 GeoEDR 查詢（position/area/radius/cube/trajectory，增量，未認證）；無即時環境觀測，status cannot_judge。真實觀測見 geostream-observations collection。",
         "extent": {"spatial": {"bbox": [[119.0, 21.5, 122.5, 25.5]], "crs": "CRS84"}},
         "crs": ["CRS84"],
         "parameter_names": {
@@ -444,7 +449,10 @@ pub fn edr_collection_json() -> Value {
         },
         "data_queries": {
             "position": {"link": {"href": format!("/ogc/edr/collections/{EDR_COLLECTION_ID}/position?coords=POINT(121.5%2025.0)"), "rel": "data", "type": "application/geo+json"}},
-            "area": {"link": {"href": format!("/ogc/edr/collections/{EDR_COLLECTION_ID}/area?coords=POLYGON((121%2024,122%2024,122%2026,121%2026,121%2024))"), "rel": "data", "type": "application/geo+json"}}
+            "area": {"link": {"href": format!("/ogc/edr/collections/{EDR_COLLECTION_ID}/area?coords=POLYGON((121%2024,122%2024,122%2026,121%2026,121%2024))"), "rel": "data", "type": "application/geo+json"}},
+            "radius": {"link": {"href": format!("/ogc/edr/collections/{EDR_COLLECTION_ID}/radius?coords=POINT(121.5%2025.0)&within=50&within-units=km"), "rel": "data", "type": "application/geo+json"}},
+            "cube": {"link": {"href": format!("/ogc/edr/collections/{EDR_COLLECTION_ID}/cube?bbox=121,24,122,26"), "rel": "data", "type": "application/geo+json"}},
+            "trajectory": {"link": {"href": format!("/ogc/edr/collections/{EDR_COLLECTION_ID}/trajectory?coords=LINESTRING(121.3%2024.99,121.56%2025.03)&within=5000"), "rel": "data", "type": "application/geo+json"}}
         },
         "links": [{"href": format!("/ogc/edr/collections/{EDR_COLLECTION_ID}"), "rel": "self", "type": "application/json"}]
     })

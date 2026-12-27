@@ -9,7 +9,9 @@ Features collections or the incremental OGC expansion
 working with GeoStream time series/sensors
 (Thing/Datastream/Observation, statistics, CSV, MIT API normalization,
 not certified), recording/verifying GeoRisk Evidence auditable
-analysis-result records, or checking gateway audit/rate-limit behaviour.
+analysis-result records, querying GeoEDR environmental data
+(OGC EDR position/area/radius/cube/trajectory, not certified), or
+checking gateway audit/rate-limit behaviour.
 
 - Health: `GET /healthz`; info: `GET /api/info`
 - Catalog: `GET /api/catalog/sources`,
@@ -83,6 +85,26 @@ analysis-result records, or checking gateway audit/rate-limit behaviour.
   uncertainty. Missing evidence ⇒ status `cannot_judge`, never
   safe; verify proves non-alteration + completeness only, not
   correctness. See docs/EVIDENCE.md.
+- GeoEDR (v0.9.0, OGC API - Environmental Data Retrieval concepts,
+  NOT certified — never claim conformance, `conformance_claimed:
+  false`): `GET /api/edr` (info/counts/rules), `GET /ogc/edr`,
+  `GET /ogc/edr/collections`, `GET /ogc/edr/collections/{id}` with
+  id `geostream-observations` (GeoStream Things/Datastreams/
+  Observations) or `demo-stations` (labelled sample, no
+  observations, always cannot_judge). Queries (public reads):
+  `.../position?coords=POINT(lon lat)`,
+  `.../area?coords=POLYGON((...))`,
+  `.../radius?coords=POINT(lon lat)&within=<n>&within-units=m|km`,
+  `.../cube?bbox=minLon,minLat,maxLon,maxLat` (6-value z bbox =
+  400 cannot_judge), `.../trajectory?coords=LINESTRING(...)&
+  within=<corridor m>`. Common: `parameter-name=a,b` (unknown =
+  400), `datetime` instant or `start/end` with `..` open ends
+  (epoch/RFC 3339, naive = Asia/Taipei, never interpolated),
+  `crs=CRS84` only (other crs = 400, axis order never guessed),
+  `f=geojson` only. Empty/null = cannot_judge (never zero/safe);
+  unknown-position stations excluded + counted. Observations
+  enter via GeoStream writes (x-api-key, 503/401); GeoEDR fetches
+  nothing upstream. See docs/GEOEDR.md.
 - Verify: `POST /api/geotrust/verify` with `x-api-key` header and
   `{"manifest": {...}, "data": "..."}`; `verified:false` means mismatch.
 - Audit: `GET /api/gateway/audit` with `x-api-key`.
@@ -90,5 +112,5 @@ analysis-result records, or checking gateway audit/rate-limit behaviour.
 - Demo dataset `demo-stations` and demo GeoStream things/datastreams are
   sample data, not official (demo datastreams have zero observations).
   Catalog, process history, GeoStream store, and GeoRisk Evidence
-  store are in-memory in v0.7.0 (restart resets all; evidence demo
+  store are in-memory in v0.9.0 (restart resets all; evidence demo
   record is cannot_judge, not a real analysis).

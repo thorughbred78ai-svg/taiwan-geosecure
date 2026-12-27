@@ -1,6 +1,6 @@
 # AGENTS.md — AI agent handoff / AI 接續文件
 
-Taiwan GeoSecure (v0.7.0). Read this before changing code so any
+Taiwan GeoSecure (v0.9.0). Read this before changing code so any
 AI agent (Muse, ChatGPT, others) can continue without re-deriving context.
 
 ## Stable modules (do not rewrite without technical justification)
@@ -35,6 +35,18 @@ AI agent (Muse, ChatGPT, others) can continue without re-deriving context.
   evidence = cannot_judge, never a verdict; verify proves
   non-alteration + completeness only. In-memory; demo seed labelled
   cannot_judge. Format in docs/EVIDENCE.md.
+- `crates/geoedr` — GeoEDR environmental data retrieval (v0.9.0):
+  OGC API - Environmental Data Retrieval position/area/radius/cube/
+  trajectory query concepts over GeoStream observations
+  (`geostream-observations` collection) + labelled demo stations.
+  Incremental, NOT certified, conformance_claimed=false; empty/null
+  = cannot_judge, never interpolated; CRS84 lon,lat only (other crs
+  rejected); GeoJSON only; vertical z = cannot_judge. Queries are
+  public reads; data enters via GeoStream writes (x-api-key).
+  Verified against local MIT APIs (docs/GEOEDR.md,
+  examples/verify_geoedr.py).
+- Six-module classification (v0.8.0): 56 public MIT projects in
+  GeoCatalog from catalog/modules.json (docs/MODULES.md).
 - `crates/security-gateway` — hashed API keys, token bucket, audit ring.
 - Root binary — axum server only; business logic stays in crates.
 
@@ -56,4 +68,6 @@ official tests) → GeoStream (done v0.6.0: SensorThings vs Connected
 Systems evaluation in docs/GEOSTREAM.md, Thing/Datastream/Observation,
 MIT time-series normalization verified live, not certified) →
 GeoRisk Evidence (done v0.7.0: auditable analysis-result format,
-docs/EVIDENCE.md) → Federation.
+docs/EVIDENCE.md) → six-module classification (done v0.8.0) →
+GeoEDR (done v0.9.0: EDR position/area/radius/cube/trajectory over
+GeoStream, not certified, docs/GEOEDR.md) → Federation.

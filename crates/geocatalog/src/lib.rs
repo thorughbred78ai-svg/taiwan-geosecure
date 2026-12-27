@@ -637,9 +637,9 @@ impl Catalog {
     }
 }
 
-/// Seeded demo catalog: one clearly-labelled demo source + dataset that
-/// mirrors the OGC demo collection. Sample data only, not official.
-/// Temporal extent is unknown on purpose -> `cannot_judge`.
+// Seeded demo catalog: one clearly-labelled demo source + dataset that
+// mirrors the OGC demo collection. Sample data only, not official.
+// Temporal extent is unknown on purpose -> `cannot_judge`.
 
 /// Six-module registry (catalog/modules.json) seeded into GeoCatalog:
 /// foundation / water / disaster / transport / livelihood / public-works.
@@ -647,10 +647,20 @@ impl Catalog {
 pub const MODULES_JSON: &str = include_str!("../../../catalog/modules.json");
 
 fn register_modules(catalog: &mut Catalog) {
-    let Ok(v) = serde_json::from_str::<Value>(MODULES_JSON) else { return };
-    let Some(modules) = v["modules"].as_array() else { return };
+    let Ok(v) = serde_json::from_str::<Value>(MODULES_JSON) else {
+        return;
+    };
+    let Some(modules) = v["modules"].as_array() else {
+        return;
+    };
     for m in modules {
-        let (Some(id), Some(zh), Some(en)) = (m["id"].as_str(), m["name_zh"].as_str(), m["name_en"].as_str()) else { continue };
+        let (Some(id), Some(zh), Some(en)) = (
+            m["id"].as_str(),
+            m["name_zh"].as_str(),
+            m["name_en"].as_str(),
+        ) else {
+            continue;
+        };
         let _ = catalog.register_source(DatasetSource {
             id: format!("module-{id}"),
             name_zh: format!("六大模組：{zh}"),
@@ -660,9 +670,13 @@ fn register_modules(catalog: &mut Catalog) {
             homepage: Some("https://thorughbred78ai-svg.github.io/".into()),
             demo: false,
         });
-        let Some(repos) = m["repos"].as_array() else { continue };
+        let Some(repos) = m["repos"].as_array() else {
+            continue;
+        };
         for r in repos {
-            let (Some(name), Some(url)) = (r["name"].as_str(), r["url"].as_str()) else { continue };
+            let (Some(name), Some(url)) = (r["name"].as_str(), r["url"].as_str()) else {
+                continue;
+            };
             let desc = r["description"].as_str().unwrap_or("");
             let _ = catalog.register_dataset(Dataset {
                 id: name.to_string(),
@@ -681,7 +695,12 @@ fn register_modules(catalog: &mut Catalog) {
                 },
                 spatial: None,
                 temporal: TemporalMetadata::default(),
-                keywords: vec![id.to_string(), zh.to_string(), en.to_string(), "module".into()],
+                keywords: vec![
+                    id.to_string(),
+                    zh.to_string(),
+                    en.to_string(),
+                    "module".into(),
+                ],
                 format: Some("GitHub repository".into()),
                 distribution_url: Some(url.to_string()),
                 demo: false,
