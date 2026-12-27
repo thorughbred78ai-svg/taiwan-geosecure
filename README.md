@@ -12,8 +12,13 @@ transformation), **OGC API Features** (landing page,
 conformance, collections, items with bbox + pagination, CRS84 lon/lat),
 **OGC expansion** (incremental Common/Records/Processes/Tiles/Connected
 Systems/EDR foundation endpoints, self-tested only, **not certified** —
-no official OGC conformance claimed), and **Security Gateway** (hashed API keys, token-bucket rate limiting, audit log).
-v0.5.0 compiles, tests, verifies data integrity, serves a basic OGC API plus
+no official OGC conformance claimed), **GeoStream** (modular
+time-series/sensor integration: Thing/Datastream/Observation model
+adopting the vocabulary shared by OGC SensorThings API and OGC API -
+Connected Systems, time-range queries, statistics, CSV export, and
+normalizers for local MIT time-series APIs; **not certified**, no
+SensorThings/Connected Systems conformance claimed), and **Security Gateway** (hashed API keys, token-bucket rate limiting, audit log).
+v0.6.0 compiles, tests, verifies data integrity, serves a basic OGC API plus
 incremental Records/Processes/Tiles/Connected Systems/EDR foundation
 endpoints, a
 dataset catalog, and spatial processing, and passes basic security checks (cargo audit, secret
@@ -39,6 +44,9 @@ curl localhost:8937/ogc/tileMatrixSets/WorldCRS84Quad
 curl localhost:8937/ogc/collections/demo-stations/tiles/WorldCRS84Quad/10/369/1715
 curl localhost:8937/ogc/systems
 curl 'localhost:8937/ogc/edr/collections/demo-stations/position?coords=POINT(121.56%2025.03)'
+curl localhost:8937/api/stream
+curl localhost:8937/api/stream/datastreams
+curl localhost:8937/api/stream/datastreams/demo-rainfall/stats
 ```
 
 API keys (never commit): copy `.env.example` to a mode-600 env file and set
@@ -63,9 +71,20 @@ is not substituted with zone 121. Transform accuracy is ~1 m class
 area of use), not for cadastral/cm surveying — see `docs/CRS.md`. Demo catalog/collection data
 is sample data, not official agency data; unknown positions stay
 `geometry: null`, and unknown license/spatial/temporal metadata is reported
-as `cannot_judge`, never guessed. The catalog and processing history are in-memory in v0.5.0:
-restarting resets it to the seeded demo catalog (persistence is a later
-stage). Records (`/ogc/records/collections/geocatalog-datasets/items`) is an
+as `cannot_judge`, never guessed. The catalog, processing history, and GeoStream store are in-memory in
+v0.6.0: restarting resets them to the seeded demo data (persistence is
+a later stage). GeoStream writes (`POST /api/stream/*`, including
+`/api/stream/normalize`) require `x-api-key` (503 cannot_judge when
+unconfigured); reads are public. Empty series and null results are
+`cannot_judge` (never safe/good, never zero), gaps are never
+interpolated, naive datetimes are Asia/Taipei (+08:00), and demo
+datastreams carry no observations. On 2026-12-27 GeoStream
+normalization was verified live against taiwan-water-hub (reservoir
+storage_pct, 24 points), taiwan-water-level-alert (station
+3764200RV20002, 12 points), taiwan-air-quality (national_avg_aqi,
+0 points, honest cannot_judge without a MOENV key), and
+taiwan-tdx-status (availability_pct, 5 points) — see
+`docs/GEOSTREAM.md` and `examples/verify_mit_timeseries.py`. Records (`/ogc/records/collections/geocatalog-datasets/items`) is an
 incremental view over GeoCatalog datasets; Tiles serve WorldCRS84Quad
 GeoJSON vector tiles; Connected Systems systems/datastreams and EDR
 stations are labelled demo data with no live observations. None of the
@@ -84,10 +103,11 @@ compatible GeoJSON FeatureCollection items.
 | `crates/geocrs` | CRS identification, EPSG metadata/axis-order validation, TWD97<->WGS 84 transform |
 | `crates/ogc-features` | OGC collections/features/bbox/pagination types |
 | `crates/ogc-expansion` | Incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation (not certified) |
+| `crates/geostream` | Thing/Datastream/Observation time-series/sensor integration, statistics, CSV, MIT API normalizers (not certified) |
 | `crates/security-gateway` | Hashed keys, rate limiter, audit ring |
 | root binary | axum server, mimalloc, systemd socket activation, idle exit |
 
-Next modules (one at a time): GeoStream, GeoRisk Evidence, Federation.
+Next modules (one at a time): GeoRisk Evidence, Federation.
 See `AGENTS.md`.
 
 ---
@@ -103,8 +123,12 @@ metadata／軸序驗證、TWD97 EPSG:3826 ↔ WGS 84 EPSG:4326/CRS84 轉換）�
 **OGC API Features**（landing/conformance/
 collections/items，bbox＋分頁，CRS84 lon,lat）、**OGC 擴充**（增量
 Common/Records/Processes/Tiles/Connected Systems/EDR 基礎端點，僅本機
-自測，**未認證**，不宣稱官方 OGC 符合性）、**安全閘道**（金鑰雜湊
-儲存、token bucket 限流、稽核紀錄）。v0.5.0 可編譯、可測試、可驗證資料
+自測，**未認證**，不宣稱官方 OGC 符合性）、**GeoStream**（模組化
+時間序列/感測整合：Thing/Datastream/Observation 模型，採用 OGC
+SensorThings API 與 OGC API - Connected Systems 共通詞彙，時間範圍
+查詢、統計、CSV 匯出、本機 MIT 時間序列正規化器；**未認證**，不宣稱
+SensorThings/Connected Systems 符合性）、**安全閘道**（金鑰雜湊
+儲存、token bucket 限流、稽核紀錄）。v0.6.0 可編譯、可測試、可驗證資料
 完整性、提供基本 OGC API 與增量 Records/Processes/Tiles/Connected
 Systems/EDR 基礎端點、資料目錄與空間分析、通過基本資安檢查（cargo audit、
 secret scan、cosign 簽章 Release）。創作者 HHHuang，MIT。
@@ -125,8 +149,17 @@ TWD97/WGS84）或未知 CRS 回 `400 cannot_judge` 絕不臆測，EPSG:3825
 （zone 119）不以 zone 121 代替。轉換精度約 1 m 等級（EPSG:3830
 零位移基準轉換；投影級數於適用範圍內 <1 mm），不適用地籍／公分級
 測量，詳見 `docs/CRS.md`。
-v0.5.0 目錄與處理歷史為記憶體內儲存，重啟後回復示範目錄並清空歷史
-（持久化為後續階段）。Records 為 GeoCatalog datasets 的增量檢視；Tiles
+v0.6.0 目錄、處理歷史與 GeoStream 儲存為記憶體內儲存，重啟後回復
+示範資料（持久化為後續階段）。GeoStream 寫入（POST /api/stream/*，
+含 /api/stream/normalize）需 x-api-key（未設回 503 cannot_judge），
+讀取公開。空歷線與 null 測值標示 cannot_judge（不代表安全/良好，
+也不當作零），缺口絕不內插，無時區時間以 Asia/Taipei（+08:00）
+解讀，示範 datastream 無觀測值。2026-12-27 已實測 GeoStream 正規化
+對接 taiwan-water-hub（水庫 storage_pct，24 筆）、
+taiwan-water-level-alert（站 3764200RV20002，12 筆）、
+taiwan-air-quality（national_avg_aqi，0 筆，無 MOENV 金鑰誠實
+cannot_judge）、taiwan-tdx-status（availability_pct，5 筆），詳見
+docs/GEOSTREAM.md 與 examples/verify_mit_timeseries.py。Records 為 GeoCatalog datasets 的增量檢視；Tiles
 提供 WorldCRS84Quad GeoJSON 向量 tile；Connected Systems 與 EDR 為標示
 示範資料，無即時觀測值。擴充標準皆未認證，詳見 docs/OGC.md（含
 2026-12-27 與 taiwan-water-hub 16、taiwan-gis-ai 114、taoyuan-impact 9
@@ -136,5 +169,5 @@ v0.5.0 目錄與處理歷史為記憶體內儲存，重啟後回復示範目錄�
 ## 資安與信任
 
 SECURITY.md、docs/BUILD.md、docs/PRIVACY.md、docs/SBOM.md、docs/AUDIT.md、
-docs/CRS.md、docs/OGC.md；Release 附 SHA256SUMS 與 cosign bundle（以 repo 內
+docs/CRS.md、docs/OGC.md、docs/GEOSTREAM.md；Release 附 SHA256SUMS 與 cosign bundle（以 repo 內
 cosign.pub 驗證）。Renovate 停用、Dependabot 啟用。

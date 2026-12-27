@@ -17,5 +17,13 @@ curl -s "$BASE/ogc/collections/demo-stations/tiles/WorldCRS84Quad/10/369/1715"; 
 curl -s "$BASE/ogc/systems"; echo
 curl -s "$BASE/ogc/edr/collections/demo-stations/position?coords=POINT(121.56%2025.03)"; echo
 curl -s "$BASE/ogc/collections/demo-stations/items?bbox=121,24.5,122,25.5"; echo
+curl -s "$BASE/api/stream"; echo
+curl -s "$BASE/api/stream/things"; echo
+curl -s "$BASE/api/stream/datastreams"; echo
+curl -s "$BASE/api/stream/datastreams/demo-rainfall/observations"; echo
+curl -s "$BASE/api/stream/datastreams/demo-rainfall/stats"; echo
+curl -s "$BASE/api/stream/datastreams/demo-rainfall/observations.csv"; echo
+# Live MIT normalization check (needs a local test key in env):
+# GEOSEcure_API_KEY=... python3 examples/verify_mit_timeseries.py
 # Authenticated (set GEOSEcure_API_KEY locally, never commit):
 # curl -s -H "x-api-key: $GEOSEcure_API_KEY" "$BASE/api/gateway/audit"

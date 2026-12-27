@@ -10,7 +10,8 @@ def main():
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
     chat = os.environ.get("TELEGRAM_CHAT_ID", "")
     h = health()
-    text = f"GeoSecure {h['version']} {h['status']}"
+    modules = ",".join(h.get("modules", [])) or "cannot_judge"
+    text = f"GeoSecure {h['version']} {h['status']} modules={modules}"
     if not token or not chat:
         print("cannot_judge: telegram not configured;", text)
         return

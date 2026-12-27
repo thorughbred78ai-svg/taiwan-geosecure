@@ -8,4 +8,8 @@ Planned MCP tools (next stage, not yet implemented — do not claim):
 `catalog_dataset`, `catalog_verify`, `ogc_collections`, `ogc_items`,
 `ogc_records_search`, `ogc_processes`, `ogc_process_execute`,
 `ogc_tiles`, `ogc_systems`, `ogc_edr_position`, `ogc_edr_area`,
-`gateway_audit`. (OGC expansion endpoints are incremental, not certified.)
+`geostream_info`, `geostream_things`, `geostream_datastreams`,
+`geostream_observations`, `geostream_stats`, `geostream_normalize`,
+`gateway_audit`. (OGC expansion and GeoStream endpoints are
+incremental/not certified; no SensorThings or Connected Systems
+conformance claimed.)

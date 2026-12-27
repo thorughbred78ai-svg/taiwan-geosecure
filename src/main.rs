@@ -1,7 +1,7 @@
 // Taiwan GeoSecure / 台灣 GeoSecure 地理空間資料基礎設施
 // Creator: HHHuang. License: MIT.
 //
-// Modules (v0.5.0):
+// Modules (v0.6.0):
 //   - GeoTrust (crates/geotrust): SHA-256 manifests, verification,
 //     provenance hash chain.
 //   - GeoCatalog (crates/geocatalog): dataset metadata, source
@@ -19,6 +19,12 @@
 //     Common/Records/Processes/Tiles/Connected Systems/EDR
 //     foundation endpoints, self-tested only, NOT certified; no
 //     conformance claimed beyond OGC API Features.
+//   - GeoStream (crates/geostream, v0.6.0): Thing/Datastream/
+//     Observation time-series and sensor integration layer adopting
+//     the vocabulary shared by OGC SensorThings API and OGC API -
+//     Connected Systems (neither conformance claimed), statistics,
+//     CSV export, and normalizers for local MIT time-series APIs;
+//     empty series are cannot_judge, never interpolated.
 //   - Security Gateway (crates/security-gateway): hashed API keys,
 //     token-bucket rate limiting, audit ring buffer.
 // Server: axum, mimalloc, systemd socket activation (fd 3) or direct
@@ -34,7 +40,7 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
-    response::Html,
+    response::{Html, IntoResponse},
     routing::{get, post},
     Json, Router,
 };
@@ -59,6 +65,7 @@ struct AppState {
     collections: Vec<(Collection, Vec<Feature>)>,
     catalog: Mutex<geocatalog::Catalog>,
     process_history: Mutex<geoprocess::ProcessHistory>,
+    stream: Mutex<geostream::StreamStore>,
 }
 
 type Shared = Arc<AppState>;
@@ -131,7 +138,7 @@ async fn healthz(State(st): State<Shared>) -> Json<Value> {
         "service": SERVICE,
         "version": VERSION,
         "uptime_secs": st.started.elapsed().as_secs(),
-        "modules": ["geotrust", "geocatalog", "geoprocess", "geocrs", "ogc-features", "ogc-expansion", "security-gateway"],
+        "modules": ["geotrust", "geocatalog", "geoprocess", "geocrs", "ogc-features", "ogc-expansion", "geostream", "security-gateway"],
         "gateway_keys_configured": st.keys.is_configured(),
         "audit_entries": st.audit.len(),
     }))
@@ -141,13 +148,13 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
     Json(json!({
         "service": SERVICE,
         "version": VERSION,
-        "description_zh": "Taiwan GeoSecure：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統（TWD97/WGS 84）、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、安全閘道。",
-        "description_en": "Taiwan GeoSecure: GeoTrust integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS (TWD97/WGS 84), OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), and Security Gateway.",
+        "description_zh": "Taiwan GeoSecure：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統（TWD97/WGS 84）、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、GeoStream 時間序列/感測整合（Thing/Datastream/Observation，未認證）、安全閘道。",
+        "description_en": "Taiwan GeoSecure: GeoTrust integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS (TWD97/WGS 84), OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), GeoStream time-series/sensor integration (Thing/Datastream/Observation, not certified), and Security Gateway.",
         "creator": "HHHuang",
         "license": "MIT",
         "gateway": {
             "keys_configured": st.keys.is_configured(),
-            "auth": if st.keys.is_configured() { "x-api-key required for POST /api/catalog/*, POST /api/process/*, POST /api/crs/*, /api/geotrust/verify and /api/gateway/audit" } else { "cannot_judge: GEOSEcure_API_KEYS not configured" },
+            "auth": if st.keys.is_configured() { "x-api-key required for POST /api/catalog/*, POST /api/process/*, POST /api/crs/*, POST /api/stream/*, /api/geotrust/verify and /api/gateway/audit" } else { "cannot_judge: GEOSEcure_API_KEYS not configured" },
             "rate_limit": "token bucket burst 60, refill 1/s per identity"
         },
         "catalog": {
@@ -181,6 +188,18 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "demo_note_en": "Connected Systems systems/datastreams and EDR stations are demo/sample data; no live observations are served.",
             "demo_note_zh": "Connected Systems systems/datastreams 與 EDR 站點為示範範例資料；不提供即時觀測值。"
         },
+        "geostream": {
+            "things": st.stream.lock().map(|g| g.thing_count()).unwrap_or(0),
+            "datastreams": st.stream.lock().map(|g| g.datastream_count()).unwrap_or(0),
+            "observations": st.stream.lock().map(|g| g.observation_count()).unwrap_or(0),
+            "persistence": "in-memory (restart resets to the seeded demo store with zero observations)",
+            "certification": "not_certified",
+            "note_en": geostream::NOT_CERTIFIED_NOTE_EN,
+            "note_zh": geostream::NOT_CERTIFIED_NOTE_ZH,
+            "integration_sources": geostream::INTEGRATION_SOURCES.iter().map(|(id, shape, note)| json!({"id": id, "shape": shape, "note": note})).collect::<Vec<_>>(),
+            "honesty_en": "Empty series and null results are cannot_judge (never safe/good, never zero); gaps are never interpolated; naive datetimes are Asia/Taipei (+08:00).",
+            "honesty_zh": "空歷線與 null 測值標示 cannot_judge（不代表安全/良好，也不當作零）；缺口絕不內插；無時區時間以 Asia/Taipei（+08:00）解讀。"
+        },
         "endpoints": ["/", "/healthz", "/api/info", "/ogc", "/ogc/conformance", "/ogc/api",
             "/ogc/records/collections", "/ogc/records/collections/{id}/items",
             "/ogc/records/collections/{id}/items/{recordId}",
@@ -202,6 +221,14 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "POST /api/process/filter", "/api/process/history",
             "/api/crs", "POST /api/crs/identify", "POST /api/crs/validate",
             "POST /api/crs/transform",
+            "/api/stream", "/api/stream/things", "POST /api/stream/things",
+            "/api/stream/things/{id}", "/api/stream/datastreams",
+            "POST /api/stream/datastreams", "/api/stream/datastreams/{id}",
+            "/api/stream/datastreams/{id}/observations",
+            "POST /api/stream/datastreams/{id}/observations",
+            "/api/stream/datastreams/{id}/stats",
+            "/api/stream/datastreams/{id}/observations.csv",
+            "POST /api/stream/normalize",
             "POST /api/geotrust/verify", "/api/gateway/audit"]
     }))
 }
@@ -1455,6 +1482,325 @@ async fn ogc_edr_area(
     })))
 }
 
+// ---- GeoStream API (v0.6.0) ------------------------------------------
+// Reads are public on loopback; writes and normalize require the
+// Security Gateway x-api-key (503 cannot_judge when keys are
+// unconfigured). Thing/Datastream/Observation vocabulary follows OGC
+// SensorThings / Connected Systems concepts; no conformance claimed.
+
+fn stream_error(e: geostream::StreamError) -> (StatusCode, Json<Value>) {
+    let status = match e.code {
+        "unknown_thing" | "unknown_datastream" => StatusCode::NOT_FOUND,
+        "duplicate_thing" | "duplicate_datastream" => StatusCode::CONFLICT,
+        "capacity_exceeded" => StatusCode::PAYLOAD_TOO_LARGE,
+        _ => StatusCode::BAD_REQUEST,
+    };
+    (
+        status,
+        Json(json!({
+            "error": e.code,
+            "message_zh": e.message_zh,
+            "message_en": e.message_en,
+        })),
+    )
+}
+
+async fn stream_info(State(st): State<Shared>) -> Json<Value> {
+    let guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+    Json(json!({
+        "module": "geostream",
+        "version": VERSION,
+        "model": ["Thing", "Datastream", "Observation"],
+        "evaluation_en": "SensorThings API offers the mature Thing/Sensor/ObservedProperty/Datastream/Observation model with OData queries and MQTT; Connected Systems is the OGC API family member (System/Datastream/Observation over REST+GeoJSON). GeoStream adopts their shared vocabulary behind a small explicit REST API and normalizers for local MIT time-series shapes; full STA (OData $filter/$expand, MQTT, tasking) is out of scope for this lightweight loopback service. See docs/GEOSTREAM.md.",
+        "evaluation_zh": "SensorThings API 提供成熟的 Thing/Sensor/ObservedProperty/Datastream/Observation 模型與 OData 查詢、MQTT；Connected Systems 為 OGC API 家族成員（System/Datastream/Observation，REST+GeoJSON）。GeoStream 採用兩者共通詞彙，以小型明確 REST API 與本機 MIT 時間序列正規化器實作；完整 STA（OData $filter/$expand、MQTT、tasking）超出本輕量 loopback 服務範圍。詳見 docs/GEOSTREAM.md。",
+        "certification": "not_certified",
+        "note_en": geostream::NOT_CERTIFIED_NOTE_EN,
+        "note_zh": geostream::NOT_CERTIFIED_NOTE_ZH,
+        "things": guard.thing_count(),
+        "datastreams": guard.datastream_count(),
+        "observations": guard.observation_count(),
+        "persistence": "in-memory (restart resets to the seeded demo store with zero observations)",
+        "time_en": "from/to and phenomenon_time accept epoch seconds or RFC 3339; naive datetimes are Asia/Taipei (+08:00); stored at one-second resolution, reported as phenomenon_time_utc.",
+        "time_zh": "from/to 與 phenomenon_time 接受 epoch 秒或 RFC 3339；無時區時間以 Asia/Taipei（+08:00）解讀；儲存解析度一秒，以 phenomenon_time_utc 回報。",
+        "honesty_en": "Empty series and null results are cannot_judge (never safe/good, never zero); gaps are never interpolated or derived from another variable; demo datastreams carry no observations.",
+        "honesty_zh": "空歷線與 null 測值標示 cannot_judge（不代表安全/良好，也不當作零）；缺口絕不內插、不由其他變數推導；示範 datastream 無觀測值。",
+        "integration_sources": geostream::INTEGRATION_SOURCES.iter().map(|(id, shape, note)| json!({"id": id, "shape": shape, "note": note})).collect::<Vec<_>>(),
+        "endpoints": ["/api/stream/things", "/api/stream/datastreams",
+            "/api/stream/datastreams/{id}/observations?from=&to=&limit=&offset=",
+            "/api/stream/datastreams/{id}/stats?from=&to=",
+            "/api/stream/datastreams/{id}/observations.csv?from=&to=",
+            "POST /api/stream/things", "POST /api/stream/datastreams",
+            "POST /api/stream/datastreams/{id}/observations",
+            "POST /api/stream/normalize"]
+    }))
+}
+
+#[derive(Deserialize)]
+struct StreamListQuery {
+    q: Option<String>,
+    thing_id: Option<String>,
+    observed_property: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+}
+
+fn page<T>(items: Vec<T>, limit: Option<usize>, offset: Option<usize>) -> (Vec<T>, usize) {
+    let total = items.len();
+    let offset = offset.unwrap_or(0).min(total);
+    let limit = limit.unwrap_or(500).clamp(1, 5000);
+    (items.into_iter().skip(offset).take(limit).collect(), total)
+}
+
+async fn stream_things(State(st): State<Shared>, Query(q): Query<StreamListQuery>) -> Json<Value> {
+    let guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+    let (things, total) = page(guard.things(q.q.as_deref()), q.limit, q.offset);
+    Json(json!({ "things": things, "count": things.len(), "total": total }))
+}
+
+async fn stream_thing(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+    guard
+        .thing(&id)
+        .map(|t| Json(guard.thing_json(t)))
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(json!({
+                    "error": "unknown_thing",
+                    "message_zh": format!("Thing {id} 未註冊"),
+                    "message_en": format!("thing {id} is not registered"),
+                })),
+            )
+        })
+}
+
+async fn stream_create_thing(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(thing): Json<geostream::Thing>,
+) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/stream/things")?;
+    let mut guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+    let created = guard.add_thing(thing).map_err(stream_error)?;
+    st.audit
+        .record(&identity, "POST", "/api/stream/things", "allow");
+    Ok((StatusCode::CREATED, Json(guard.thing_json(&created))))
+}
+
+async fn stream_datastreams(
+    State(st): State<Shared>,
+    Query(q): Query<StreamListQuery>,
+) -> Json<Value> {
+    let guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+    let all = guard.datastreams(
+        q.thing_id.as_deref(),
+        q.observed_property.as_deref(),
+        q.q.as_deref(),
+    );
+    let (datastreams, total) = page(all, q.limit, q.offset);
+    Json(json!({ "datastreams": datastreams, "count": datastreams.len(), "total": total }))
+}
+
+async fn stream_datastream(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+    guard.datastream_json(&id).map(Json).ok_or_else(|| {
+        (
+            StatusCode::NOT_FOUND,
+            Json(json!({
+                "error": "unknown_datastream",
+                "message_zh": format!("Datastream {id} 未註冊"),
+                "message_en": format!("datastream {id} is not registered"),
+            })),
+        )
+    })
+}
+
+async fn stream_create_datastream(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(ds): Json<geostream::Datastream>,
+) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/stream/datastreams")?;
+    let mut guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+    let created = guard.add_datastream(ds).map_err(stream_error)?;
+    st.audit
+        .record(&identity, "POST", "/api/stream/datastreams", "allow");
+    Ok((StatusCode::CREATED, Json(created)))
+}
+
+#[derive(Deserialize)]
+struct StreamRangeQuery {
+    from: Option<String>,
+    to: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+}
+
+type StreamRange = (Option<i64>, Option<i64>);
+
+fn parse_range(q: &StreamRangeQuery) -> Result<StreamRange, (StatusCode, Json<Value>)> {
+    let parse = |raw: &Option<String>, field: &str| {
+        match raw {
+        None => Ok(None),
+        Some(v) => geostream::parse_time(v).map(Some).ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "error": "invalid_field",
+                    "message_zh": format!("欄位 {field} 無效：須為 epoch 秒或 RFC 3339 時間"),
+                    "message_en": format!("invalid field {field}: must be epoch seconds or RFC 3339 time"),
+                })),
+            )
+        }),
+    }
+    };
+    Ok((parse(&q.from, "from")?, parse(&q.to, "to")?))
+}
+
+async fn stream_observations(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<StreamRangeQuery>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let (from, to) = parse_range(&q)?;
+    let guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+    let all = guard.observations(&id, from, to).map_err(stream_error)?;
+    let stats = guard.stats(&id, from, to).map_err(stream_error)?;
+    let (points, total) = page(all, q.limit, q.offset);
+    Ok(Json(json!({
+        "datastream_id": id,
+        "observations": points,
+        "count": points.len(),
+        "total": total,
+        "status": stats.status,
+        "note_en": "Gaps are not interpolated; null results are cannot_judge, never zero.",
+        "note_zh": "缺口不內插；null 測值標示 cannot_judge，絕不當作零。"
+    })))
+}
+
+async fn stream_add_observations(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let path = format!("/api/stream/datastreams/{id}/observations");
+    let identity = authorize(&st, &headers, &path)?;
+    let raw: Vec<Value> = if let Some(arr) = body.as_array() {
+        arr.clone()
+    } else if let Some(arr) = body.get("observations").and_then(Value::as_array) {
+        arr.clone()
+    } else {
+        vec![body]
+    };
+    let mut inputs = Vec::with_capacity(raw.len());
+    for item in raw {
+        inputs.push(
+            serde_json::from_value::<geostream::ObservationInput>(item).map_err(|e| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    Json(json!({
+                        "error": "invalid_field",
+                        "message_zh": format!("觀測格式無效：{e}"),
+                        "message_en": format!("invalid observation: {e}"),
+                    })),
+                )
+            })?,
+        );
+    }
+    let mut guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+    let (inserted, updated) = guard.add_observations(&id, inputs).map_err(stream_error)?;
+    let stats = guard.stats(&id, None, None).map_err(stream_error)?;
+    st.audit.record(&identity, "POST", &path, "allow");
+    Ok(Json(json!({
+        "datastream_id": id,
+        "inserted": inserted,
+        "updated": updated,
+        "stats": stats,
+    })))
+}
+
+async fn stream_stats(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<StreamRangeQuery>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let (from, to) = parse_range(&q)?;
+    let guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+    let stats = guard.stats(&id, from, to).map_err(stream_error)?;
+    Ok(Json(json!({
+        "stats": stats,
+        "trend_rule_en": "trend compares last vs first valued point; stable within max(1e-9, 0.1% of |first|); fewer than 2 valued points is cannot_judge.",
+        "trend_rule_zh": "趨勢比較最後與第一個有值觀測；變化在 max(1e-9, |first| 的 0.1%) 內為 stable；有值觀測少於 2 筆標示 cannot_judge。"
+    })))
+}
+
+async fn stream_observations_csv(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<StreamRangeQuery>,
+) -> Result<axum::response::Response, (StatusCode, Json<Value>)> {
+    let (from, to) = parse_range(&q)?;
+    let guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+    let csv = guard
+        .observations_csv(&id, from, to)
+        .map_err(stream_error)?;
+    Ok((
+        [
+            (
+                axum::http::header::CONTENT_TYPE,
+                "text/csv; charset=utf-8".to_string(),
+            ),
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{id}-observations.csv\""),
+            ),
+        ],
+        csv,
+    )
+        .into_response())
+}
+
+#[derive(Deserialize)]
+struct NormalizeRequest {
+    source: String,
+    payload: Value,
+    /// When set, normalized observations are ingested into this
+    /// existing datastream; otherwise this is a dry-run reshape.
+    #[serde(default)]
+    datastream_id: Option<String>,
+}
+
+async fn stream_normalize(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<NormalizeRequest>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/stream/normalize")?;
+    let normalized = geostream::normalize(&req.source, &req.payload).map_err(stream_error)?;
+    let mut ingested = Value::Null;
+    if let Some(ds_id) = &req.datastream_id {
+        let mut guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+        let (inserted, updated) = guard
+            .insert_observations(ds_id, normalized.observations.clone())
+            .map_err(stream_error)?;
+        ingested = json!({"datastream_id": ds_id, "inserted": inserted, "updated": updated});
+    }
+    st.audit
+        .record(&identity, "POST", "/api/stream/normalize", "allow");
+    Ok(Json(json!({
+        "normalized": normalized,
+        "dry_run": req.datastream_id.is_none(),
+        "ingested": ingested,
+    })))
+}
+
 fn router(state: Shared) -> Router {
     let mw_state = state.clone();
     Router::new()
@@ -1527,6 +1873,27 @@ fn router(state: Shared) -> Router {
         .route("/api/crs/identify", post(crs_identify))
         .route("/api/crs/validate", post(crs_validate))
         .route("/api/crs/transform", post(crs_transform))
+        .route("/api/stream", get(stream_info))
+        .route(
+            "/api/stream/things",
+            get(stream_things).post(stream_create_thing),
+        )
+        .route("/api/stream/things/{id}", get(stream_thing))
+        .route(
+            "/api/stream/datastreams",
+            get(stream_datastreams).post(stream_create_datastream),
+        )
+        .route("/api/stream/datastreams/{id}", get(stream_datastream))
+        .route(
+            "/api/stream/datastreams/{id}/observations",
+            get(stream_observations).post(stream_add_observations),
+        )
+        .route("/api/stream/datastreams/{id}/stats", get(stream_stats))
+        .route(
+            "/api/stream/datastreams/{id}/observations.csv",
+            get(stream_observations_csv),
+        )
+        .route("/api/stream/normalize", post(stream_normalize))
         .route("/api/geotrust/verify", post(geotrust_verify))
         .route("/api/gateway/audit", get(gateway_audit))
         .layer(axum::middleware::from_fn(
@@ -1644,6 +2011,7 @@ async fn main() {
         collections: demo_collections(),
         catalog: Mutex::new(geocatalog::demo_catalog()),
         process_history: Mutex::new(geoprocess::ProcessHistory::default()),
+        stream: Mutex::new(geostream::demo_store()),
     });
     let app = router(state.clone());
     let listener = match socket_activated_listener() {
@@ -1699,6 +2067,7 @@ mod tests {
             collections: demo_collections(),
             catalog: Mutex::new(geocatalog::demo_catalog()),
             process_history: Mutex::new(geoprocess::ProcessHistory::default()),
+            stream: Mutex::new(geostream::demo_store()),
         })
     }
 
@@ -2067,6 +2436,128 @@ mod tests {
             .unwrap()
             .iter()
             .all(|i| i["conformance_claimed"] == false));
+    }
+
+    #[tokio::test]
+    async fn geostream_read_write_normalize_flow() {
+        // Public reads: demo seed is honest empty cannot_judge.
+        let st = state_with_keys("");
+        let Json(info) = stream_info(State(st.clone())).await;
+        assert_eq!(info["things"], 3);
+        assert_eq!(info["datastreams"], 3);
+        assert_eq!(info["observations"], 0);
+        assert_eq!(info["certification"], "not_certified");
+        let Json(obs) = stream_observations(
+            State(st.clone()),
+            Path("demo-rainfall".into()),
+            Query(StreamRangeQuery {
+                from: None,
+                to: None,
+                limit: None,
+                offset: None,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(obs["total"], 0);
+        assert_eq!(obs["status"], "cannot_judge");
+        // Write without configured keys: 503 cannot_judge.
+        let err = stream_add_observations(
+            State(st),
+            HeaderMap::new(),
+            Path("demo-rainfall".into()),
+            Json(json!({"observations": [{"epoch": 1700000000, "result": 1.0}]})),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.0, StatusCode::SERVICE_UNAVAILABLE);
+
+        // With a key: register, ingest, stats, normalize dry-run.
+        let st = state_with_keys("alice:testonly");
+        let mut h = HeaderMap::new();
+        h.insert("x-api-key", "testonly".parse().unwrap());
+        let (status, Json(created)) = stream_create_thing(
+            State(st.clone()),
+            h.clone(),
+            Json(geostream::Thing {
+                id: "gauge-1".into(),
+                name_zh: "測試站".into(),
+                name_en: "Test gauge".into(),
+                description_zh: None,
+                description_en: None,
+                location: None,
+                properties: json!({}),
+                demo: false,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(created["location_status"], "cannot_judge");
+        let (_, Json(ds)) = stream_create_datastream(
+            State(st.clone()),
+            h.clone(),
+            Json(geostream::Datastream {
+                id: "gauge-1-rain".into(),
+                thing_id: "gauge-1".into(),
+                name_zh: "測試降雨".into(),
+                name_en: "Test rainfall".into(),
+                observed_property: "rainfall".into(),
+                observed_property_zh: None,
+                observed_property_en: None,
+                unit: "mm".into(),
+                sensor_zh: None,
+                sensor_en: None,
+                source: None,
+                demo: false,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(ds["status"], "cannot_judge");
+        let Json(added) = stream_add_observations(
+            State(st.clone()),
+            h.clone(),
+            Path("gauge-1-rain".into()),
+            Json(json!({"observations": [
+                {"phenomenon_time": "2026-12-27T20:00:00+08:00", "result": 2.0},
+                {"phenomenon_time": "2026-12-27T21:00:00+08:00", "result": null},
+                {"phenomenon_time": "2026-12-27T22:00:00+08:00", "result": 5.0}
+            ]})),
+        )
+        .await
+        .unwrap();
+        assert_eq!(added["inserted"], 3);
+        assert_eq!(added["stats"]["with_value"], 2);
+        assert_eq!(added["stats"]["trend"], "up");
+        let Json(norm) = stream_normalize(
+            State(st.clone()),
+            h,
+            Json(NormalizeRequest {
+                source: "taiwan-air-quality".into(),
+                payload: json!({"series": "national_avg_aqi", "unit": "AQI",
+                                "status": "cannot_judge", "points": []}),
+                datastream_id: None,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(norm["dry_run"], true);
+        assert_eq!(norm["normalized"]["status"], "cannot_judge");
+        // Unknown datastream: 404.
+        let err = stream_stats(
+            State(st),
+            Path("nope".into()),
+            Query(StreamRangeQuery {
+                from: None,
+                to: None,
+                limit: None,
+                offset: None,
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.0, StatusCode::NOT_FOUND);
     }
 
     #[test]

@@ -60,3 +60,18 @@ Records/Tiles/EDR GeoJSON 輸出結構相容。此為本機服務結構互通
 - Records/Processes/Tiles/Connected Systems/EDR are foundation
   subsets; full standard coverage is future work, one stage at a
   time, and conformance will only be claimed after official tests.
+
+## GeoStream relationship / 與 GeoStream 的關係 (v0.6.0)
+
+GeoStream (`/api/stream/*`, docs/GEOSTREAM.md) adopts the
+Thing/Datastream/Observation vocabulary shared by OGC SensorThings
+API and Connected Systems, but it is a separate integration layer:
+the Connected Systems demo resources above remain demo-only with
+honestly empty observations, and neither surface claims SensorThings
+or Connected Systems conformance.
+
+GeoStream（/api/stream/*，docs/GEOSTREAM.md）採用 OGC SensorThings
+API 與 Connected Systems 共通的 Thing/Datastream/Observation
+詞彙，但為獨立整合層：上方 Connected Systems 示範資源仍為示範資料
+且觀測誠實為空，兩者皆不宣稱 SensorThings 或 Connected Systems
+符合性。

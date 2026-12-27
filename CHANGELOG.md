@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.6.0 — 2026-12-27
+- GeoStream (`crates/geostream`): modular time-series / sensor
+  integration layer. Evaluation of OGC SensorThings API vs OGC API -
+  Connected Systems (docs/GEOSTREAM.md): adopts their shared
+  Thing/Datastream/Observation vocabulary behind a small explicit
+  REST API instead of inventing a proprietary interface; full STA
+  (OData $filter/$expand, MQTT, tasking) is out of scope.
+- API: `GET /api/stream`, `GET/POST /api/stream/things`,
+  `GET/POST /api/stream/datastreams`,
+  `GET/POST /api/stream/datastreams/{id}/observations` (time-range
+  `from`/`to`, epoch or RFC 3339, naive = Asia/Taipei; upsert by
+  epoch), `GET .../stats` (count/with/without, min/max/mean,
+  first/last/change/change_pct, trend), `GET .../observations.csv`,
+  `POST /api/stream/normalize` (dry-run or ingest). Reads public;
+  writes/normalize require x-api-key (503 cannot_judge when keys
+  unconfigured, 401 wrong key). Bilingual GeoStream UI card.
+- Honest limits: NOT certified — neither a SensorThings nor a
+  Connected Systems implementation, no official conformance test
+  suite run, no conformance claimed. In-memory store (restart resets
+  to 3 demo Things/Datastreams with zero observations); empty series
+  and null results are cannot_judge (never safe/good, never zero);
+  gaps are never interpolated or derived from another variable;
+  one-second resolution.
+- Integration verification 2026-12-27 (Omarchy loopback, live;
+  re-runnable via examples/verify_mit_timeseries.py):
+  taiwan-water-hub 8936 reservoir/all/storage_pct 24 points
+  (min 76.5, max 81.9, mean 80.275, trend down, skipped 0 — matches
+  source stats); taiwan-water-level-alert 8917 station
+  3764200RV20002 12 points (min -0.13 m, max 0.265 m, mean 0.09375,
+  trend down, skipped 0; index coverage 12 snapshots / 17,871 valid
+  points / 1,494 stations, indicators completeness 86.97%);
+  taiwan-air-quality 8928 national_avg_aqi 0 points, honest
+  cannot_judge without MOENV key (mean null, not fabricated);
+  taiwan-tdx-status 8927 availability_pct 5 points (62.5%, trend
+  stable, skipped 0). Normalize+ingest, range query, stats, and CSV
+  verified end to end on an empty test port.
+- Bilingual README/API/SKILL/AGENTS/SBOM/MCP/examples sync;
+  workspace version 0.6.0; Renovate stays disabled.
+
 ## 0.5.0 — 2026-12-27
 - OGC expansion (`crates/ogc-expansion`): incremental Common
   (landing/conformance/OpenAPI at `/ogc`, `/ogc/conformance`,

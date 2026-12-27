@@ -5,8 +5,10 @@ dataset catalog metadata, running GeoProcess spatial analysis
 (intersection/buffer/filter/point-in-polygon), identifying/validating/
 transforming CRS (GeoCRS TWD97/WGS 84), querying OGC API
 Features collections or the incremental OGC expansion
-(Common/Records/Processes/Tiles/Connected Systems/EDR, not certified), or
-checking gateway audit/rate-limit behaviour.
+(Common/Records/Processes/Tiles/Connected Systems/EDR, not certified),
+working with GeoStream time series/sensors
+(Thing/Datastream/Observation, statistics, CSV, MIT API normalization,
+not certified), or checking gateway audit/rate-limit behaviour.
 
 - Health: `GET /healthz`; info: `GET /api/info`
 - Catalog: `GET /api/catalog/sources`,
@@ -51,9 +53,26 @@ checking gateway audit/rate-limit behaviour.
   (demo only, observations honestly empty cannot_judge), EDR
   `GET /ogc/edr/collections/demo-stations/position?coords=POINT(lon lat)`,
   `.../area?coords=POLYGON((...))` (demo stations). See docs/OGC.md.
+- GeoStream (v0.6.0, NOT certified — never claim SensorThings or
+  Connected Systems conformance): `GET /api/stream` (model +
+  evaluation + counts), `GET /api/stream/things?q=`,
+  `GET /api/stream/datastreams?thing_id=&observed_property=&q=`,
+  `GET /api/stream/datastreams/{id}/observations?from=&to=&limit=&offset=`
+  (epoch or RFC 3339; naive = Asia/Taipei), `.../stats` (min/max/mean/
+  count/trend), `.../observations.csv`. Writes need `x-api-key`:
+  `POST /api/stream/things`, `POST /api/stream/datastreams` (Thing
+  first), `POST .../observations` (single/array/`{observations:[...]}`,
+  upsert by epoch, null result = cannot_judge point),
+  `POST /api/stream/normalize` `{source, payload, datastream_id?}`
+  with source taiwan-water-hub / taiwan-water-level-alert /
+  taiwan-air-quality / taiwan-tdx-status / generic (dry-run unless
+  datastream_id set). Empty series = cannot_judge, never safe/good,
+  never interpolated. See docs/GEOSTREAM.md.
 - Verify: `POST /api/geotrust/verify` with `x-api-key` header and
   `{"manifest": {...}, "data": "..."}`; `verified:false` means mismatch.
 - Audit: `GET /api/gateway/audit` with `x-api-key`.
 - 503 `cannot_judge` = keys not configured; never treat as success/safe.
-- Demo dataset `demo-stations` is sample data, not official. Catalog and process history are
-  in-memory in v0.5.0 (restart resets both).
+- Demo dataset `demo-stations` and demo GeoStream things/datastreams are
+  sample data, not official (demo datastreams have zero observations).
+  Catalog, process history, and GeoStream store are in-memory in v0.6.0
+  (restart resets all).

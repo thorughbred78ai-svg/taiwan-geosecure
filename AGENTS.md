@@ -1,6 +1,6 @@
 # AGENTS.md — AI agent handoff / AI 接續文件
 
-Taiwan GeoSecure (v0.5.0). Read this before changing code so any
+Taiwan GeoSecure (v0.6.0). Read this before changing code so any
 AI agent (Muse, ChatGPT, others) can continue without re-deriving context.
 
 ## Stable modules (do not rewrite without technical justification)
@@ -19,6 +19,13 @@ AI agent (Muse, ChatGPT, others) can continue without re-deriving context.
   Connected Systems/EDR foundation (v0.5.0). Self-tested only, NOT
   certified: conformsTo lists Features only, expansion standards carry
   conformance_claimed=false. Demo systems/EDR data labelled demo.
+- `crates/geostream` — Thing/Datastream/Observation time-series/sensor
+  integration (v0.6.0): time-range query, stats, CSV, normalizers for
+  taiwan-water-hub / taiwan-water-level-alert / taiwan-air-quality /
+  taiwan-tdx-status shapes. Adopts SensorThings/Connected Systems
+  vocabulary only; NOT certified, no conformance claimed. In-memory;
+  empty/null = cannot_judge, never interpolated; naive time =
+  Asia/Taipei. Evaluation + live verification in docs/GEOSTREAM.md.
 - `crates/security-gateway` — hashed API keys, token bucket, audit ring.
 - Root binary — axum server only; business logic stays in crates.
 
@@ -36,5 +43,7 @@ GeoCatalog (done v0.2.0) → GeoProcess (done v0.3.0) → GeoCRS (done
 v0.4.0: EPSG:3826/4326/CRS84, never assume CRS) → OGC API expansion
 (done v0.5.0 incremental: Common/Records/Processes/Tiles/Connected
 Systems/EDR foundation, not certified, no conformance claim without
-official tests) → GeoStream (SensorThings evaluation first) →
+official tests) → GeoStream (done v0.6.0: SensorThings vs Connected
+Systems evaluation in docs/GEOSTREAM.md, Thing/Datastream/Observation,
+MIT time-series normalization verified live, not certified) →
 GeoRisk Evidence → Federation.

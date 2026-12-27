@@ -46,6 +46,18 @@ Base: `http://127.0.0.1:8937` (loopback default).
 | POST | `/api/crs/identify` | x-api-key | `{identifier}` → CRS metadata; unknown/ambiguous → 400 cannot_judge |
 | POST | `/api/crs/validate` | x-api-key | claimed EPSG metadata → valid report + mismatches |
 | POST | `/api/crs/transform` | x-api-key | `{source_crs, target_crs, coordinates, input_axis_order?, output_axis_order?}` |
+| GET | `/api/stream` | – | GeoStream model/evaluation/counts/integration sources (not certified) |
+| GET | `/api/stream/things` | – | Thing list: `q`, `limit`, `offset` |
+| POST | `/api/stream/things` | x-api-key | register Thing (id, name_zh/en, location? CRS84, properties?, demo?) |
+| GET | `/api/stream/things/{id}` | – | Thing + datastream ids; unknown location = null/cannot_judge |
+| GET | `/api/stream/datastreams` | – | `thing_id`, `observed_property`, `q`, `limit`, `offset` |
+| POST | `/api/stream/datastreams` | x-api-key | register Datastream (Thing must exist; observed_property, unit) |
+| GET | `/api/stream/datastreams/{id}` | – | metadata + observation count + status |
+| GET | `/api/stream/datastreams/{id}/observations` | – | `from`/`to` (epoch or RFC 3339, naive = Asia/Taipei), `limit`, `offset` |
+| POST | `/api/stream/datastreams/{id}/observations` | x-api-key | single/array/`{observations:[...]}`; upsert by epoch; null result = cannot_judge |
+| GET | `/api/stream/datastreams/{id}/stats` | – | count/with/without, min/max/mean, first/last/change, trend |
+| GET | `/api/stream/datastreams/{id}/observations.csv` | – | CSV export (`from`/`to`) |
+| POST | `/api/stream/normalize` | x-api-key | `{source, payload, datastream_id?}`; sources: taiwan-water-hub, taiwan-water-level-alert, taiwan-air-quality, taiwan-tdx-status, generic |
 | POST | `/api/geotrust/verify` | x-api-key | manifest + data → verified bool |
 | GET | `/api/gateway/audit` | x-api-key | recent audit entries (no keys) |
 
@@ -57,8 +69,12 @@ Dataset metadata fields: `title_zh/title_en`, `description_zh/en`,
 reported under `completeness` as `cannot_judge`, never guessed. OGC expansion (Common/Records/Processes/Tiles/Connected Systems/EDR) is
 incremental and not certified; `conformsTo` lists only OGC API Features
 classes, expansion standards carry `conformance_claimed: false` — see
-docs/OGC.md. Catalog and process history are in-memory (v0.5.0);
-restart resets both. GeoProcess: CRS explicit (CRS84/EPSG:4326, input
+docs/OGC.md. Catalog, process history, and the GeoStream store are in-memory
+(v0.6.0); restart resets all to demo seeds. GeoStream
+(Thing/Datastream/Observation) adopts SensorThings/Connected Systems
+vocabulary only — not certified, no conformance claimed; empty series
+and null results are cannot_judge, gaps are never interpolated. See
+docs/GEOSTREAM.md. GeoProcess: CRS explicit (CRS84/EPSG:4326, input
 lon,lat); intersection/polygon buffer convex hole-free clip/target only,
 otherwise cannot_judge; OGC Processes sync execution wraps the four
 operations incrementally, no conformance claimed.
@@ -73,7 +89,8 @@ class (EPSG:3830 null datum transformation; projection <1 mm in area
 of use), not cadastral/cm surveying. See docs/CRS.md.
 
 Errors: 400 invalid field/bbox/manifest mismatch, 401 bad key, 404 unknown
-source/dataset/collection, 409 duplicate source/dataset/version, 429 rate
+source/dataset/collection/thing/datastream, 409 duplicate
+source/dataset/version/thing/datastream, 413 GeoStream capacity, 429 rate
 limit, 503 cannot_judge (keys unconfigured). Catalog errors include a
 stable `error` code plus `message_zh`/`message_en`. Rate limit: burst 60,
 refill 1/s.
