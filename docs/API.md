@@ -5,7 +5,14 @@ Base: `http://127.0.0.1:8937` (loopback default).
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | `/healthz`, `/api/health` | – | status, version, modules |
-| GET | `/api/info` | – | bilingual description, gateway state |
+| GET | `/api/info` | – | bilingual description, gateway + catalog state |
+| GET | `/api/catalog/sources` | – | registered dataset sources |
+| POST | `/api/catalog/sources` | x-api-key | register source (id, name_zh, name_en, organization?, homepage?, demo?) |
+| GET | `/api/catalog/datasets` | – | search: `q`, `source`, `bbox=minLon,minLat,maxLon,maxLat` |
+| POST | `/api/catalog/datasets` | x-api-key | register dataset metadata (source must exist) |
+| GET | `/api/catalog/datasets/{id}` | – | full record + version history + chain_status |
+| POST | `/api/catalog/datasets/{id}/versions` | x-api-key | add version; `data` computes+chains a GeoTrust manifest, or supply `manifest` |
+| POST | `/api/catalog/datasets/{id}/verify` | x-api-key | `{version?, data}` → verified / mismatch / cannot_judge |
 | GET | `/ogc` | – | OGC landing page |
 | GET | `/ogc/conformance` | – | conformsTo (Core/oas30/GeoJSON) |
 | GET | `/ogc/collections` | – | collection list |
@@ -13,5 +20,17 @@ Base: `http://127.0.0.1:8937` (loopback default).
 | POST | `/api/geotrust/verify` | x-api-key | manifest + data → verified bool |
 | GET | `/api/gateway/audit` | x-api-key | recent audit entries (no keys) |
 
-Errors: 400 invalid bbox, 401 bad key, 404 collection, 429 rate limit,
-503 cannot_judge (keys unconfigured). Rate limit: burst 60, refill 1/s.
+Dataset metadata fields: `title_zh/title_en`, `description_zh/en`,
+`source_id`, `license` (spdx_id, name_zh/en, attribution_zh/en, url),
+`spatial` (bbox, explicit `crs` — never assumed, geometry_type),
+`temporal` (start/end ISO 8601, update_frequency), `keywords`, `format`,
+`distribution_url`, `demo`. Unknown license/spatial/temporal metadata is
+reported under `completeness` as `cannot_judge`, never guessed. GeoCatalog
+claims no OGC API Records conformance. Catalog is in-memory (v0.2.0);
+restart resets to the seeded demo catalog.
+
+Errors: 400 invalid field/bbox/manifest mismatch, 401 bad key, 404 unknown
+source/dataset/collection, 409 duplicate source/dataset/version, 429 rate
+limit, 503 cannot_judge (keys unconfigured). Catalog errors include a
+stable `error` code plus `message_zh`/`message_en`. Rate limit: burst 60,
+refill 1/s.

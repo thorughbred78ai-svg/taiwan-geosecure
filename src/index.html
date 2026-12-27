@@ -15,11 +15,16 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
 <body>
 <button id="langBtn" onclick="toggleLang()">English</button>
 <h1 data-zh="Taiwan GeoSecure 地理空間資料基礎設施" data-en="Taiwan GeoSecure Geospatial Data Infrastructure"></h1>
-<p data-zh="三個基礎模組：GeoTrust 資料完整性、OGC API Features、安全閘道（限流／金鑰／稽核）。v0.1.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
-   data-en="Three foundation modules: GeoTrust data integrity, OGC API Features, and Security Gateway (rate limit / API keys / audit). v0.1.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
+<p data-zh="四個模組：GeoTrust 資料完整性、GeoCatalog 資料目錄、OGC API Features、安全閘道（限流／金鑰／稽核）。v0.2.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
+   data-en="Four modules: GeoTrust data integrity, GeoCatalog dataset metadata registry, OGC API Features, and Security Gateway (rate limit / API keys / audit). v0.2.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
 <div class="card"><h2>GeoTrust</h2>
 <p data-zh="SHA-256 manifest 與來源追溯 hash chain；驗證失敗絕不假裝通過。" data-en="SHA-256 manifests and provenance hash chains; a failed verification is never reported as passing."></p>
 <code>POST /api/geotrust/verify</code></div>
+<div class="card"><h2>GeoCatalog</h2>
+<p data-zh="資料集 metadata 目錄：來源註冊、授權／署名、空間／時間 metadata、版本追蹤並綁定 GeoTrust manifest；未知 metadata 標示 cannot_judge，絕不臆測。"
+   data-en="Dataset metadata catalog: source registration, license/attribution, spatial/temporal metadata, and version tracking bound to GeoTrust manifests; unknown metadata is labelled cannot_judge, never guessed."></p>
+<code>GET /api/catalog/datasets</code> <code>GET /api/catalog/datasets/{id}</code>
+<div id="catalog"></div></div>
 <div class="card"><h2>OGC API Features</h2>
 <p data-zh="標準 collections / items 查詢，支援 bbox 與分頁（CRS84，lon,lat）。" data-en="Standard collections / items queries with bbox and pagination (CRS84, lon,lat)."></p>
 <code>GET /ogc/collections</code> <code>GET /ogc/collections/{id}/items</code></div>
@@ -28,12 +33,22 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
 <code>GET /api/gateway/audit</code></div>
 <p><span data-zh="狀態" data-en="Status"></span>: <code id="health">…</code></p>
 <script>
-let lang='zh';
+let lang='zh';let catalogData=null;
+function renderCatalog(){const el=document.getElementById('catalog');if(!catalogData){el.textContent='…';return;}
+if(!catalogData.length){el.textContent=lang==='zh'?'目前無資料集':'No datasets registered';return;}
+el.innerHTML='';catalogData.forEach(d=>{const row=document.createElement('p');
+const title=lang==='zh'?d.title_zh:d.title_en;
+const lic=d.license&&(d.license.spdx_id||(lang==='zh'?d.license.name_zh:d.license.name_en))||'cannot_judge';
+const ver=d.latest_version||'cannot_judge';
+row.textContent=title+' · '+(lang==='zh'?'授權':'License')+': '+lic+' · '+(lang==='zh'?'最新版本':'Latest version')+': '+ver+' · '+(lang==='zh'?'完整性':'Integrity')+': '+d.integrity_status+(d.demo?(lang==='zh'?'（示範資料）':' (demo data)'):'');
+el.appendChild(row);});}
 function apply(){document.querySelectorAll('[data-zh]').forEach(e=>e.textContent=e.dataset[lang]);
 document.getElementById('langBtn').textContent=lang==='zh'?'English':'繁體中文';
-document.documentElement.lang=lang==='zh'?'zh-Hant':'en';}
+document.documentElement.lang=lang==='zh'?'zh-Hant':'en';renderCatalog();}
 function toggleLang(){lang=lang==='zh'?'en':'zh';apply();}
 apply();
+fetch('/api/catalog/datasets').then(r=>r.json()).then(j=>{catalogData=j.datasets;renderCatalog();})
+.catch(()=>{catalogData=[];renderCatalog();});
 fetch('/healthz').then(r=>r.json()).then(j=>document.getElementById('health').textContent=j.service+' v'+j.version+' '+j.status)
 .catch(()=>document.getElementById('health').textContent='cannot_judge');
 </script>

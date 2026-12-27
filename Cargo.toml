@@ -1,16 +1,16 @@
 [package]
 name = "taiwan-geosecure"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Taiwan GeoSecure geospatial data infrastructure: GeoTrust integrity, OGC API Features, Security Gateway / 台灣 GeoSecure 地理空間資料基礎設施：GeoTrust 完整性、OGC API Features、安全閘道"
+description = "Taiwan GeoSecure geospatial data infrastructure: GeoTrust integrity, GeoCatalog metadata registry, OGC API Features, Security Gateway / 台灣 GeoSecure 地理空間資料基礎設施：GeoTrust 完整性、GeoCatalog 資料目錄、OGC API Features、安全閘道"
 license = "MIT"
 repository = "https://github.com/thorughbred78ai-svg/taiwan-geosecure"
 keywords = ["gis", "ogc", "geospatial", "taiwan", "security"]
 categories = ["web-programming::http-server"]
 
 [workspace]
-members = ["crates/geotrust", "crates/ogc-features", "crates/security-gateway"]
-default-members = [".", "crates/geotrust", "crates/ogc-features", "crates/security-gateway"]
+members = ["crates/geotrust", "crates/geocatalog", "crates/ogc-features", "crates/security-gateway"]
+default-members = [".", "crates/geotrust", "crates/geocatalog", "crates/ogc-features", "crates/security-gateway"]
 
 [features]
 default = ["mimalloc"]
@@ -18,6 +18,7 @@ mimalloc = ["dep:mimalloc"]
 
 [dependencies]
 geotrust = { path = "crates/geotrust" }
+geocatalog = { path = "crates/geocatalog" }
 ogc-features = { path = "crates/ogc-features" }
 security-gateway = { path = "crates/security-gateway" }
 mimalloc = { version = "3", optional = true, default-features = false }

@@ -180,8 +180,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "geocatalog"
+version = "0.2.0"
+dependencies = [
+ "geotrust",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "geotrust"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "sha2",
@@ -335,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "ogc-features"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -385,7 +394,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "security-gateway"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "sha2",
@@ -525,9 +534,10 @@ checksum = "38e2e59f9899319b8392d162b49e5c1aa92bea310f46378de43eba6e47f5aebb"
 
 [[package]]
 name = "taiwan-geosecure"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
+ "geocatalog",
  "geotrust",
  "mimalloc",
  "ogc-features",

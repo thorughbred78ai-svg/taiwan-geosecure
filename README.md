@@ -1,13 +1,15 @@
 # Taiwan GeoSecure
 
 **English first screen:** Taiwan GeoSecure is a lightweight Rust geospatial
-data infrastructure foundation: **GeoTrust** (SHA-256 dataset manifests,
-verification, provenance hash chains), **OGC API Features** (landing page,
+data infrastructure: **GeoTrust** (SHA-256 dataset manifests, verification,
+provenance hash chains), **GeoCatalog** (dataset metadata registry: source
+registration, license/attribution, spatial/temporal metadata, version
+tracking bound to GeoTrust manifests), **OGC API Features** (landing page,
 conformance, collections, items with bbox + pagination, CRS84 lon/lat), and
 **Security Gateway** (hashed API keys, token-bucket rate limiting, audit log).
-v0.1.0 compiles, tests, verifies data integrity, serves a basic OGC API, and
-passes basic security checks (cargo audit, secret scan, cosign-signed
-release). Creator: HHHuang. License: MIT.
+v0.2.0 compiles, tests, verifies data integrity, serves a basic OGC API and
+a dataset catalog, and passes basic security checks (cargo audit, secret
+scan, cosign-signed release). Creator: HHHuang. License: MIT.
 
 ## Quick start
 
@@ -15,41 +17,54 @@ release). Creator: HHHuang. License: MIT.
 cargo test --workspace
 cargo run --release            # http://127.0.0.1:8937
 curl localhost:8937/healthz
+curl localhost:8937/api/catalog/datasets
+curl localhost:8937/api/catalog/datasets/demo-stations
 curl localhost:8937/ogc/collections
 curl 'localhost:8937/ogc/collections/demo-stations/items?bbox=121,24.5,122,25.5'
 ```
 
 API keys (never commit): copy `.env.example` to a mode-600 env file and set
-`GEOSEcure_API_KEYS=id:key,...`. Without keys, verify/audit endpoints return
-`503 cannot_judge` — never silently allowed. Demo collection data is sample
-data, not official agency data; unknown positions stay `geometry: null`.
+`GEOSEcure_API_KEYS=id:key,...`. Catalog writes (`POST /api/catalog/*`),
+verify, and audit require the `x-api-key` header. Without keys they return
+`503 cannot_judge` — never silently allowed. Demo catalog/collection data
+is sample data, not official agency data; unknown positions stay
+`geometry: null`, and unknown license/spatial/temporal metadata is reported
+as `cannot_judge`, never guessed. The catalog is in-memory in v0.2.0:
+restarting resets it to the seeded demo catalog (persistence is a later
+stage). GeoCatalog is not an OGC API Records implementation and claims no
+OGC conformance beyond the Features endpoints already served.
 
 ## Architecture
 
 | Crate | Role |
 |---|---|
 | `crates/geotrust` | Manifest create/verify, provenance chain |
+| `crates/geocatalog` | Dataset/source/license/spatial/temporal metadata, version tracking, GeoTrust manifest binding + chain verification |
 | `crates/ogc-features` | OGC collections/features/bbox/pagination types |
 | `crates/security-gateway` | Hashed keys, rate limiter, audit ring |
 | root binary | axum server, mimalloc, systemd socket activation, idle exit |
 
-Next modules (one at a time): GeoCatalog, GeoProcess, GeoCRS, OGC API
-expansion, GeoStream, GeoRisk Evidence, Federation. See `AGENTS.md`.
+Next modules (one at a time): GeoProcess, GeoCRS, OGC API expansion,
+GeoStream, GeoRisk Evidence, Federation. See `AGENTS.md`.
 
 ---
 
 ## 繁體中文
 
 Taiwan GeoSecure 是輕量 Rust 地理空間資料基礎設施：**GeoTrust**（SHA-256
-資料 manifest、驗證、來源追溯 hash chain）、**OGC API Features**
-（landing/conformance/collections/items，bbox＋分頁，CRS84 lon,lat）、
-**安全閘道**（金鑰雜湊儲存、token bucket 限流、稽核紀錄）。v0.1.0
-可編譯、可測試、可驗證資料完整性、提供基本 OGC API、通過基本資安檢查
-（cargo audit、secret scan、cosign 簽章 Release）。創作者 HHHuang，MIT。
+資料 manifest、驗證、來源追溯 hash chain）、**GeoCatalog**（資料集
+metadata 目錄：來源註冊、授權／署名、空間／時間 metadata、版本追蹤並
+綁定 GeoTrust manifest）、**OGC API Features**（landing/conformance/
+collections/items，bbox＋分頁，CRS84 lon,lat）、**安全閘道**（金鑰雜湊
+儲存、token bucket 限流、稽核紀錄）。v0.2.0 可編譯、可測試、可驗證資料
+完整性、提供基本 OGC API 與資料目錄、通過基本資安檢查（cargo audit、
+secret scan、cosign 簽章 Release）。創作者 HHHuang，MIT。
 
-未設定金鑰時 verify/audit 回 `503 cannot_judge`，絕不假裝通過；示範
-collection 為範例資料非官方資料，座標未知保持 `geometry: null`。
-無法判讀不代表安全。
+未設定金鑰時 catalog 寫入／verify／audit 回 `503 cannot_judge`，絕不假裝
+通過；示範資料非官方資料，座標未知保持 `geometry: null`，未知授權／
+空間／時間 metadata 標示 `cannot_judge` 絕不臆測。v0.2.0 目錄為記憶體
+內儲存，重啟後回復示範目錄（持久化為後續階段）。GeoCatalog 不是 OGC
+API Records 實作，不宣稱未通過測試的 OGC 符合性。無法判讀不代表安全。
 
 ## 資安與信任
 

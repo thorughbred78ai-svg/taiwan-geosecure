@@ -1,0 +1,11 @@
+[package]
+name = "geocatalog"
+version = "0.2.0"
+edition = "2021"
+description = "GeoCatalog dataset metadata registry: sources, license/attribution, spatial/temporal metadata, version tracking with GeoTrust manifest integration"
+license = "MIT"
+
+[dependencies]
+geotrust = { path = "../geotrust" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
