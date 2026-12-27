@@ -1,0 +1,25 @@
+# AGENTS.md — AI agent handoff / AI 接續文件
+
+Taiwan GeoSecure foundation (v0.1.0). Read this before changing code so any
+AI agent (Muse, ChatGPT, others) can continue without re-deriving context.
+
+## Stable modules (do not rewrite without technical justification)
+- `crates/geotrust` — SHA-256 manifests, `verify`, provenance hash chain.
+- `crates/ogc-features` — OGC API Features core types, bbox/pagination.
+- `crates/security-gateway` — hashed API keys, token bucket, audit ring.
+- Root binary — axum server only; business logic stays in crates.
+
+## Rules
+- Never fake data or conformance; unknown = `cannot_judge` / `geometry: null`.
+- No secrets in repo/chat; keys via mode-600 env file (`GEOSEcure_API_KEYS`).
+- Bilingual zh-TW/English UI + README; creator HHHuang; no header logos.
+- mimalloc default, systemd socket activation, idle exit 600s,
+  BIND_ADDR > PORT > 127.0.0.1:8937, bind failure exits 1 (no panic).
+- Local test first (Omarchy), save GitHub Actions quota.
+- One module at a time; report files/build/tests/security/limitations/next.
+
+## Roadmap (Task 002 order)
+GeoCatalog → GeoProcess → GeoCRS (TWD97/WGS84, never assume CRS) →
+OGC API expansion (Common/Records/Processes/Tiles/Connected Systems/EDR,
+official specs, no conformance claim without tests) → GeoStream
+(SensorThings evaluation first) → GeoRisk Evidence → Federation.

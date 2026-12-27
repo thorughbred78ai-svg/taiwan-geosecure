@@ -1,0 +1,15 @@
+[Unit]
+Description=Taiwan GeoSecure (Rust axum)
+After=network.target
+
+[Service]
+Environment=MIMALLOC_ARENA_EAGER_COMMIT=0 MIMALLOC_PURGE_DELAY=0
+Environment=IDLE_TIMEOUT_SECS=600
+EnvironmentFile=-%h/.config/taiwan-open/geosecure.env
+ExecStart=%h/projects/taiwan-geosecure/target/release/taiwan-geosecure
+WorkingDirectory=%h/projects/taiwan-geosecure
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taiwan GeoSecure</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:2rem auto;max-width:860px;padding:0 1rem;line-height:1.6}
+.card{border:1px solid #ccc;border-radius:10px;padding:1rem;margin:.8rem 0}
+code{background:#f0f0f0;padding:.1rem .35rem;border-radius:4px}
+button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
+@media(prefers-color-scheme:dark){body{background:#111;color:#eee}.card{border-color:#444}code{background:#333}}
+</style>
+</head>
+<body>
+<button id="langBtn" onclick="toggleLang()">English</button>
+<h1 data-zh="Taiwan GeoSecure 地理空間資料基礎設施" data-en="Taiwan GeoSecure Geospatial Data Infrastructure"></h1>
+<p data-zh="三個基礎模組：GeoTrust 資料完整性、OGC API Features、安全閘道（限流／金鑰／稽核）。v0.1.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
+   data-en="Three foundation modules: GeoTrust data integrity, OGC API Features, and Security Gateway (rate limit / API keys / audit). v0.1.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
+<div class="card"><h2>GeoTrust</h2>
+<p data-zh="SHA-256 manifest 與來源追溯 hash chain；驗證失敗絕不假裝通過。" data-en="SHA-256 manifests and provenance hash chains; a failed verification is never reported as passing."></p>
+<code>POST /api/geotrust/verify</code></div>
+<div class="card"><h2>OGC API Features</h2>
+<p data-zh="標準 collections / items 查詢，支援 bbox 與分頁（CRS84，lon,lat）。" data-en="Standard collections / items queries with bbox and pagination (CRS84, lon,lat)."></p>
+<code>GET /ogc/collections</code> <code>GET /ogc/collections/{id}/items</code></div>
+<div class="card"><h2 data-zh="安全閘道" data-en="Security Gateway"></h2>
+<p data-zh="API 金鑰僅以雜湊儲存、token bucket 限流、稽核紀錄不含金鑰。" data-en="API keys stored only as hashes, token-bucket rate limiting, audit records never contain keys."></p>
+<code>GET /api/gateway/audit</code></div>
+<p><span data-zh="狀態" data-en="Status"></span>: <code id="health">…</code></p>
+<script>
+let lang='zh';
+function apply(){document.querySelectorAll('[data-zh]').forEach(e=>e.textContent=e.dataset[lang]);
+document.getElementById('langBtn').textContent=lang==='zh'?'English':'繁體中文';
+document.documentElement.lang=lang==='zh'?'zh-Hant':'en';}
+function toggleLang(){lang=lang==='zh'?'en':'zh';apply();}
+apply();
+fetch('/healthz').then(r=>r.json()).then(j=>document.getElementById('health').textContent=j.service+' v'+j.version+' '+j.status)
+.catch(()=>document.getElementById('health').textContent='cannot_judge');
+</script>
+</body>
+</html>
