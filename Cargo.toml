@@ -1,16 +1,16 @@
 [package]
 name = "taiwan-geosecure"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
-description = "Taiwan GeoSecure geospatial data infrastructure: GeoTrust integrity, GeoCatalog metadata registry, GeoProcess spatial analysis, OGC API Features, Security Gateway / 台灣 GeoSecure 地理空間資料基礎設施：GeoTrust 完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、OGC API Features、安全閘道"
+description = "Taiwan GeoSecure geospatial data infrastructure: GeoTrust integrity, GeoCatalog metadata registry, GeoProcess spatial analysis, GeoCRS (TWD97/WGS 84), OGC API Features, Security Gateway / 台灣 GeoSecure 地理空間資料基礎設施：GeoTrust 完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS（TWD97/WGS 84）、OGC API Features、安全閘道"
 license = "MIT"
 repository = "https://github.com/thorughbred78ai-svg/taiwan-geosecure"
 keywords = ["gis", "ogc", "geospatial", "taiwan", "security"]
 categories = ["web-programming::http-server"]
 
 [workspace]
-members = ["crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/ogc-features", "crates/security-gateway"]
-default-members = [".", "crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/ogc-features", "crates/security-gateway"]
+members = ["crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/security-gateway"]
+default-members = [".", "crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/security-gateway"]
 
 [features]
 default = ["mimalloc"]
@@ -20,6 +20,7 @@ mimalloc = ["dep:mimalloc"]
 geotrust = { path = "crates/geotrust" }
 geocatalog = { path = "crates/geocatalog" }
 geoprocess = { path = "crates/geoprocess" }
+geocrs = { path = "crates/geocrs" }
 ogc-features = { path = "crates/ogc-features" }
 security-gateway = { path = "crates/security-gateway" }
 mimalloc = { version = "3", optional = true, default-features = false }

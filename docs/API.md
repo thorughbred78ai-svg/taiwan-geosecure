@@ -23,6 +23,10 @@ Base: `http://127.0.0.1:8937` (loopback default).
 | POST | `/api/process/buffer` | x-api-key | `{crs, point\|polygon, distance_m, segments?}` → geometry + area |
 | POST | `/api/process/filter` | x-api-key | `{crs, points, polygon\|bbox\|center+radius_m}` → matched points |
 | GET | `/api/process/history` | x-api-key | recent reproducible process records (in-memory) |
+| GET | `/api/crs` | – | GeoCRS registry (EPSG:3826/4326, CRS84) + accuracy |
+| POST | `/api/crs/identify` | x-api-key | `{identifier}` → CRS metadata; unknown/ambiguous → 400 cannot_judge |
+| POST | `/api/crs/validate` | x-api-key | claimed EPSG metadata → valid report + mismatches |
+| POST | `/api/crs/transform` | x-api-key | `{source_crs, target_crs, coordinates, input_axis_order?, output_axis_order?}` |
 | POST | `/api/geotrust/verify` | x-api-key | manifest + data → verified bool |
 | GET | `/api/gateway/audit` | x-api-key | recent audit entries (no keys) |
 
@@ -32,10 +36,19 @@ Dataset metadata fields: `title_zh/title_en`, `description_zh/en`,
 `temporal` (start/end ISO 8601, update_frequency), `keywords`, `format`,
 `distribution_url`, `demo`. Unknown license/spatial/temporal metadata is
 reported under `completeness` as `cannot_judge`, never guessed. GeoCatalog
-claims no OGC API Records conformance. Catalog and process history are in-memory (v0.3.0);
+claims no OGC API Records conformance. Catalog and process history are in-memory (v0.4.0);
 restart resets both. GeoProcess: CRS explicit (CRS84/EPSG:4326, input
 lon,lat); intersection/polygon buffer convex hole-free clip/target only,
 otherwise cannot_judge; not OGC API Processes, no conformance claimed.
+GeoCRS: only EPSG:3826 (TWD97 / TM2 zone 121, easting/northing metres),
+EPSG:4326 (authority lat,lon) and CRS84 (lon,lat); missing/ambiguous
+(bare TWD97/WGS84)/unknown CRS and EPSG:3825 (zone 119) → 400
+cannot_judge, never guessed or substituted. Axis orders default to
+authority order, may be declared (lon_lat/lat_lon/easting_northing/
+northing_easting), and are echoed with named_coordinates; swapped-
+looking TWD97 input is refused, never auto-swapped. Accuracy ~1 m
+class (EPSG:3830 null datum transformation; projection <1 mm in area
+of use), not cadastral/cm surveying. See docs/CRS.md.
 
 Errors: 400 invalid field/bbox/manifest mismatch, 401 bad key, 404 unknown
 source/dataset/collection, 409 duplicate source/dataset/version, 429 rate

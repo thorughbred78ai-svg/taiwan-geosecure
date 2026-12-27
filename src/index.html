@@ -15,8 +15,8 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
 <body>
 <button id="langBtn" onclick="toggleLang()">English</button>
 <h1 data-zh="Taiwan GeoSecure 地理空間資料基礎設施" data-en="Taiwan GeoSecure Geospatial Data Infrastructure"></h1>
-<p data-zh="五個模組：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、OGC API Features、安全閘道（限流／金鑰／稽核）。v0.3.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
-   data-en="Five modules: GeoTrust data integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, OGC API Features, and Security Gateway (rate limit / API keys / audit). v0.3.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
+<p data-zh="六個模組：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統、OGC API Features、安全閘道（限流／金鑰／稽核）。v0.4.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
+   data-en="Six modules: GeoTrust data integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS coordinate reference systems, OGC API Features, and Security Gateway (rate limit / API keys / audit). v0.4.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
 <div class="card"><h2>GeoTrust</h2>
 <p data-zh="SHA-256 manifest 與來源追溯 hash chain；驗證失敗絕不假裝通過。" data-en="SHA-256 manifests and provenance hash chains; a failed verification is never reported as passing."></p>
 <code>POST /api/geotrust/verify</code></div>
@@ -30,6 +30,11 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
    data-en="Spatial analysis: intersection, buffer, spatial filtering, and point-in-polygon with reproducible process records and history; CRS must be explicit, and non-convex or holed geometry is cannot_judge, never a possibly-wrong result."></p>
 <code>GET /api/process</code> <code>POST /api/process/buffer</code> <code>GET /api/process/history</code>
 <div id="process"></div></div>
+<div class="card"><h2>GeoCRS</h2>
+<p data-zh="座標系統識別、EPSG metadata／軸序驗證、TWD97（EPSG:3826）與 WGS 84（EPSG:4326 lat,lon／CRS84 lon,lat）轉換；未知或歧義 CRS 回 cannot_judge，絕不臆測。基準轉換約 1 m 等級，不適用地籍／公分級測量。"
+   data-en="CRS identification, EPSG metadata and axis-order validation, and TWD97 (EPSG:3826) to WGS 84 (EPSG:4326 lat,lon / CRS84 lon,lat) transformation; unknown or ambiguous CRS returns cannot_judge, never guessed. Datum step is ~1 m class, not for cadastral or centimetre-level surveying."></p>
+<code>GET /api/crs</code> <code>POST /api/crs/identify</code> <code>POST /api/crs/validate</code> <code>POST /api/crs/transform</code>
+<div id="crs"></div></div>
 <div class="card"><h2>OGC API Features</h2>
 <p data-zh="標準 collections / items 查詢，支援 bbox 與分頁（CRS84，lon,lat）。" data-en="Standard collections / items queries with bbox and pagination (CRS84, lon,lat)."></p>
 <code>GET /ogc/collections</code> <code>GET /ogc/collections/{id}/items</code></div>
@@ -38,7 +43,7 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
 <code>GET /api/gateway/audit</code></div>
 <p><span data-zh="狀態" data-en="Status"></span>: <code id="health">…</code></p>
 <script>
-let lang='zh';let catalogData=null;let processData=null;
+let lang='zh';let catalogData=null;let processData=null;let crsData=null;
 function renderCatalog(){const el=document.getElementById('catalog');if(!catalogData){el.textContent='…';return;}
 if(!catalogData.length){el.textContent=lang==='zh'?'目前無資料集':'No datasets registered';return;}
 el.innerHTML='';catalogData.forEach(d=>{const row=document.createElement('p');
@@ -49,12 +54,20 @@ row.textContent=title+' · '+(lang==='zh'?'授權':'License')+': '+lic+' · '+(l
 el.appendChild(row);});}
 function apply(){document.querySelectorAll('[data-zh]').forEach(e=>e.textContent=e.dataset[lang]);
 document.getElementById('langBtn').textContent=lang==='zh'?'English':'繁體中文';
-document.documentElement.lang=lang==='zh'?'zh-Hant':'en';renderCatalog();renderProcess();}
+document.documentElement.lang=lang==='zh'?'zh-Hant':'en';renderCatalog();renderProcess();renderCrs();}
 function toggleLang(){lang=lang==='zh'?'en':'zh';apply();}
 apply();
 function renderProcess(){const el=document.getElementById('process');if(!processData){el.textContent='…';return;}
 const ops=processData.operations.map(o=>o.id).join(', ');
 el.textContent=(lang==='zh'?'運算：':'Operations: ')+ops+' · '+(lang==='zh'?'歷史紀錄':'History entries')+': '+processData.history_entries;}
+function renderCrs(){const el=document.getElementById('crs');if(!crsData){el.textContent='…';return;}
+if(!crsData.length){el.textContent='cannot_judge';return;}
+el.innerHTML='';crsData.forEach(c=>{const row=document.createElement('p');
+const name=lang==='zh'?c.name_zh:c.name_en;
+row.textContent=c.identifier+' · '+name+' · '+(lang==='zh'?'軸序':'Axis order')+': '+c.axis_order.join(', ')+' · '+(lang==='zh'?'單位':'Units')+': '+c.units;
+el.appendChild(row);});}
+fetch('/api/crs').then(r=>r.json()).then(j=>{crsData=j.supported;renderCrs();})
+.catch(()=>{crsData=[];renderCrs();});
 fetch('/api/process').then(r=>r.json()).then(j=>{processData=j;renderProcess();})
 .catch(()=>{processData={operations:[],history_entries:'cannot_judge'};renderProcess();});
 fetch('/api/catalog/datasets').then(r=>r.json()).then(j=>{catalogData=j.datasets;renderCatalog();})

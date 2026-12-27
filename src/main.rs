@@ -1,7 +1,7 @@
 // Taiwan GeoSecure / 台灣 GeoSecure 地理空間資料基礎設施
 // Creator: HHHuang. License: MIT.
 //
-// Modules (v0.3.0):
+// Modules (v0.4.0):
 //   - GeoTrust (crates/geotrust): SHA-256 manifests, verification,
 //     provenance hash chain.
 //   - GeoCatalog (crates/geocatalog): dataset metadata, source
@@ -9,6 +9,10 @@
 //     version tracking bound to GeoTrust manifests.
 //   - GeoProcess (crates/geoprocess): intersection, buffer, spatial
 //     filtering, point-in-polygon, reproducible records + history.
+//   - GeoCRS (crates/geocrs): CRS identification, EPSG metadata and
+//     axis-order validation, TWD97 (EPSG:3826) <-> WGS 84
+//     (EPSG:4326/CRS84) transformation; unknown/ambiguous CRS is
+//     cannot_judge, never guessed.
 //   - OGC API Features (crates/ogc-features): landing page,
 //     conformance, collections, items (bbox + pagination, CRS84).
 //   - Security Gateway (crates/security-gateway): hashed API keys,
@@ -123,7 +127,7 @@ async fn healthz(State(st): State<Shared>) -> Json<Value> {
         "service": SERVICE,
         "version": VERSION,
         "uptime_secs": st.started.elapsed().as_secs(),
-        "modules": ["geotrust", "geocatalog", "geoprocess", "ogc-features", "security-gateway"],
+        "modules": ["geotrust", "geocatalog", "geoprocess", "geocrs", "ogc-features", "security-gateway"],
         "gateway_keys_configured": st.keys.is_configured(),
         "audit_entries": st.audit.len(),
     }))
@@ -133,13 +137,13 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
     Json(json!({
         "service": SERVICE,
         "version": VERSION,
-        "description_zh": "Taiwan GeoSecure：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、OGC API Features、安全閘道。",
-        "description_en": "Taiwan GeoSecure: GeoTrust integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, OGC API Features, and Security Gateway.",
+        "description_zh": "Taiwan GeoSecure：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統（TWD97/WGS 84）、OGC API Features、安全閘道。",
+        "description_en": "Taiwan GeoSecure: GeoTrust integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS (TWD97/WGS 84), OGC API Features, and Security Gateway.",
         "creator": "HHHuang",
         "license": "MIT",
         "gateway": {
             "keys_configured": st.keys.is_configured(),
-            "auth": if st.keys.is_configured() { "x-api-key required for POST /api/catalog/*, POST /api/process/*, /api/geotrust/verify and /api/gateway/audit" } else { "cannot_judge: GEOSEcure_API_KEYS not configured" },
+            "auth": if st.keys.is_configured() { "x-api-key required for POST /api/catalog/*, POST /api/process/*, POST /api/crs/*, /api/geotrust/verify and /api/gateway/audit" } else { "cannot_judge: GEOSEcure_API_KEYS not configured" },
             "rate_limit": "token bucket burst 60, refill 1/s per identity"
         },
         "catalog": {
@@ -157,6 +161,13 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "note_en": "CRS must be explicit (CRS84/EPSG:4326, input lon,lat); convex hole-free clip/target only for intersection/polygon buffer; not OGC API Processes, no conformance claimed.",
             "note_zh": "CRS 必須明示（CRS84/EPSG:4326，輸入 lon,lat）；交集/多邊形緩衝僅支援無洞凸多邊形；非 OGC API Processes，不宣稱符合性。"
         },
+        "crs": {
+            "supported": ["EPSG:3826", "EPSG:4326", "CRS84"],
+            "algorithm_version": geocrs::ALGORITHM_VERSION,
+            "accuracy": geocrs::accuracy_json(),
+            "note_en": "CRS identification, EPSG metadata/axis-order validation, TWD97<->WGS 84 transform. Unknown or ambiguous CRS (e.g. bare TWD97/WGS84) is cannot_judge/400, never guessed; EPSG:4326 authority order lat,lon, CRS84 lon,lat, EPSG:3826 easting,northing.",
+            "note_zh": "CRS 識別、EPSG metadata／軸序驗證、TWD97↔WGS 84 轉換。未知或歧義 CRS（如僅寫 TWD97/WGS84）回 cannot_judge/400，絕不臆測；EPSG:4326 軸序 lat,lon、CRS84 lon,lat、EPSG:3826 easting,northing。"
+        },
         "endpoints": ["/", "/healthz", "/api/info", "/ogc", "/ogc/conformance",
             "/ogc/collections", "/ogc/collections/{id}/items",
             "/api/catalog/sources", "POST /api/catalog/sources",
@@ -167,6 +178,8 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "/api/process", "POST /api/process/point-in-polygon",
             "POST /api/process/intersection", "POST /api/process/buffer",
             "POST /api/process/filter", "/api/process/history",
+            "/api/crs", "POST /api/crs/identify", "POST /api/crs/validate",
+            "POST /api/crs/transform",
             "POST /api/geotrust/verify", "/api/gateway/audit"]
     }))
 }
@@ -750,6 +763,93 @@ async fn process_history(
     })))
 }
 
+// ---- GeoCRS API -------------------------------------------------------
+// GET /api/crs is public (registry + accuracy). POST identify /
+// validate / transform require the Security Gateway x-api-key (503
+// cannot_judge when keys are unconfigured). Unknown or ambiguous CRS
+// is 400 cannot_judge — a coordinate system is never assumed.
+
+fn crs_error(e: geocrs::CrsError) -> (StatusCode, Json<Value>) {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({
+            "error": e.code,
+            "status": e.status,
+            "message_zh": e.message_zh,
+            "message_en": e.message_en,
+        })),
+    )
+}
+
+async fn crs_registry() -> Json<Value> {
+    Json(json!({
+        "module": "geocrs",
+        "algorithm_version": geocrs::ALGORITHM_VERSION,
+        "supported": geocrs::registry(),
+        "accuracy": geocrs::accuracy_json(),
+        "auth": "x-api-key required for POST /api/crs/identify|validate|transform; 503 cannot_judge when keys unconfigured",
+        "limitations_en": "Only EPSG:3826 (TWD97 / TM2 zone 121), EPSG:4326 (lat,lon) and CRS84 (lon,lat); bare TWD97/WGS84 and EPSG:3825 (zone 119) are cannot_judge, never guessed or substituted; datum step ~1 m class (EPSG:3830 null transformation), not for cadastral/cm surveying.",
+        "limitations_zh": "僅支援 EPSG:3826（TWD97 二度分帶 zone 121）、EPSG:4326（lat,lon）、CRS84（lon,lat）；僅寫 TWD97/WGS84 或 EPSG:3825（zone 119）回 cannot_judge，絕不臆測或代替；基準轉換約 1 m 等級（EPSG:3830 零位移），不適用地籍／公分級測量。"
+    }))
+}
+
+#[derive(Deserialize)]
+struct CrsIdentifyRequest {
+    identifier: Option<String>,
+}
+
+async fn crs_identify(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<CrsIdentifyRequest>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/crs/identify")?;
+    let meta = geocrs::identify(req.identifier.as_deref()).map_err(crs_error)?;
+    st.audit
+        .record(&identity, "POST", "/api/crs/identify", "allow");
+    Ok(Json(json!({ "status": "identified", "crs": meta })))
+}
+
+async fn crs_validate(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<geocrs::ClaimedMetadata>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/crs/validate")?;
+    let report = geocrs::validate_metadata(&req).map_err(crs_error)?;
+    st.audit
+        .record(&identity, "POST", "/api/crs/validate", "allow");
+    Ok(Json(json!(report)))
+}
+
+#[derive(Deserialize)]
+struct CrsTransformRequest {
+    source_crs: Option<String>,
+    target_crs: Option<String>,
+    coordinates: Vec<[f64; 2]>,
+    input_axis_order: Option<String>,
+    output_axis_order: Option<String>,
+}
+
+async fn crs_transform(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<CrsTransformRequest>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/crs/transform")?;
+    let result = geocrs::transform(
+        req.source_crs.as_deref(),
+        req.target_crs.as_deref(),
+        &req.coordinates,
+        req.input_axis_order.as_deref(),
+        req.output_axis_order.as_deref(),
+    )
+    .map_err(crs_error)?;
+    st.audit
+        .record(&identity, "POST", "/api/crs/transform", "allow");
+    Ok(Json(json!(result)))
+}
+
 fn router(state: Shared) -> Router {
     let mw_state = state.clone();
     Router::new()
@@ -784,6 +884,10 @@ fn router(state: Shared) -> Router {
         .route("/api/process/buffer", post(process_buffer))
         .route("/api/process/filter", post(process_filter))
         .route("/api/process/history", get(process_history))
+        .route("/api/crs", get(crs_registry))
+        .route("/api/crs/identify", post(crs_identify))
+        .route("/api/crs/validate", post(crs_validate))
+        .route("/api/crs/transform", post(crs_transform))
         .route("/api/geotrust/verify", post(geotrust_verify))
         .route("/api/gateway/audit", get(gateway_audit))
         .layer(axum::middleware::from_fn(
@@ -1122,6 +1226,43 @@ mod tests {
         .unwrap();
         assert_eq!(v["status"], "mismatch");
         assert_eq!(v["verified"], false);
+    }
+
+    #[tokio::test]
+    async fn crs_transform_auth_and_unknown_crs() {
+        let req = || CrsTransformRequest {
+            source_crs: Some("CRS84".into()),
+            target_crs: Some("EPSG:3826".into()),
+            coordinates: vec![[121.025, 23.565]],
+            input_axis_order: None,
+            output_axis_order: None,
+        };
+        // Unconfigured keys: 503 cannot_judge, never silently allowed.
+        let err = crs_transform(State(state_with_keys("")), HeaderMap::new(), Json(req()))
+            .await
+            .unwrap_err();
+        assert_eq!(err.0, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(err.1 .0["status"], "cannot_judge");
+        // Configured key: transform succeeds with documented accuracy.
+        let st = state_with_keys("alice:s3cret");
+        let mut h = HeaderMap::new();
+        h.insert("x-api-key", "s3cret".parse().unwrap());
+        let Json(v) = crs_transform(State(st.clone()), h.clone(), Json(req()))
+            .await
+            .unwrap();
+        assert_eq!(v["source_crs"], "CRS84");
+        assert_eq!(v["output_axis_order"], "easting_northing");
+        let easting = v["coordinates"][0][0].as_f64().unwrap();
+        assert!((easting - 252_552.02).abs() < 0.05);
+        // Unknown/ambiguous CRS: 400 cannot_judge, never guessed.
+        let bad = CrsTransformRequest {
+            source_crs: Some("TWD97".into()),
+            ..req()
+        };
+        let err = crs_transform(State(st), h, Json(bad)).await.unwrap_err();
+        assert_eq!(err.0, StatusCode::BAD_REQUEST);
+        assert_eq!(err.1 .0["status"], "cannot_judge");
+        assert_eq!(err.1 .0["error"], "ambiguous_crs");
     }
 
     #[test]

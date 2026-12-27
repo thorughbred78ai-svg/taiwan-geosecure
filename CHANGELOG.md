@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 — 2026-12-27
+- GeoCRS (`crates/geocrs`): CRS identification (short code / OGC URN /
+  OGC URL / registered name), EPSG metadata validation (name, datum,
+  ellipsoid, axis order, units, ellipsoid/projection parameters with
+  per-field mismatches), axis-order validation, and TWD97
+  (EPSG:3826) <-> WGS 84 (EPSG:4326 lat,lon / CRS84 lon,lat)
+  transformation (Transverse Mercator series, batch up to 1000,
+  named coordinates, out-of-area-of-use warnings).
+- API: `GET /api/crs` (public), `POST /api/crs/identify`,
+  `POST /api/crs/validate`, `POST /api/crs/transform` (x-api-key,
+  503 cannot_judge when keys unconfigured). Bilingual GeoCRS UI card
+  with live registry; docs/CRS.md accuracy documentation.
+- Honest limits: missing/ambiguous (bare TWD97/WGS84)/unknown CRS
+  and EPSG:3825 (zone 119) return 400 cannot_judge — never guessed
+  or substituted; swapped-looking TWD97 input is refused, never
+  auto-swapped. Accuracy ~1 m class (EPSG:3830 null datum
+  transformation; projection series <1 mm in area of use), not for
+  cadastral/cm surveying. cosign.pub added to the repo for release
+  verification.
+
 ## 0.3.0 — 2026-12-27
 - GeoProcess (`crates/geoprocess`): geometry intersection, point/polygon
   buffer, spatial filtering (polygon/bbox/radius), point-in-polygon

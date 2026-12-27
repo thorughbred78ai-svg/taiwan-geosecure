@@ -5,6 +5,7 @@ curl -s "$BASE/healthz"; echo
 curl -s "$BASE/api/catalog/datasets"; echo
 curl -s "$BASE/api/catalog/datasets/demo-stations"; echo
 curl -s "$BASE/api/process"; echo
+curl -s "$BASE/api/crs"; echo
 curl -s "$BASE/ogc/conformance"; echo
 curl -s "$BASE/ogc/collections"; echo
 curl -s "$BASE/ogc/collections/demo-stations/items?bbox=121,24.5,122,25.5"; echo
