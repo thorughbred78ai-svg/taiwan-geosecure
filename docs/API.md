@@ -17,6 +17,12 @@ Base: `http://127.0.0.1:8937` (loopback default).
 | GET | `/ogc/conformance` | – | conformsTo (Core/oas30/GeoJSON) |
 | GET | `/ogc/collections` | – | collection list |
 | GET | `/ogc/collections/{id}/items` | – | `limit` 1–1000, `offset`, `bbox` CRS84 |
+| GET | `/api/process` | – | GeoProcess operations + limitations |
+| POST | `/api/process/point-in-polygon` | x-api-key | `{crs, point, polygon}` → inside/outside/boundary + process_record |
+| POST | `/api/process/intersection` | x-api-key | `{crs, subject, clip}` → geometry/null + area_m2_approx |
+| POST | `/api/process/buffer` | x-api-key | `{crs, point\|polygon, distance_m, segments?}` → geometry + area |
+| POST | `/api/process/filter` | x-api-key | `{crs, points, polygon\|bbox\|center+radius_m}` → matched points |
+| GET | `/api/process/history` | x-api-key | recent reproducible process records (in-memory) |
 | POST | `/api/geotrust/verify` | x-api-key | manifest + data → verified bool |
 | GET | `/api/gateway/audit` | x-api-key | recent audit entries (no keys) |
 
@@ -26,8 +32,10 @@ Dataset metadata fields: `title_zh/title_en`, `description_zh/en`,
 `temporal` (start/end ISO 8601, update_frequency), `keywords`, `format`,
 `distribution_url`, `demo`. Unknown license/spatial/temporal metadata is
 reported under `completeness` as `cannot_judge`, never guessed. GeoCatalog
-claims no OGC API Records conformance. Catalog is in-memory (v0.2.0);
-restart resets to the seeded demo catalog.
+claims no OGC API Records conformance. Catalog and process history are in-memory (v0.3.0);
+restart resets both. GeoProcess: CRS explicit (CRS84/EPSG:4326, input
+lon,lat); intersection/polygon buffer convex hole-free clip/target only,
+otherwise cannot_judge; not OGC API Processes, no conformance claimed.
 
 Errors: 400 invalid field/bbox/manifest mismatch, 401 bad key, 404 unknown
 source/dataset/collection, 409 duplicate source/dataset/version, 429 rate

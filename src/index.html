@@ -15,8 +15,8 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
 <body>
 <button id="langBtn" onclick="toggleLang()">English</button>
 <h1 data-zh="Taiwan GeoSecure 地理空間資料基礎設施" data-en="Taiwan GeoSecure Geospatial Data Infrastructure"></h1>
-<p data-zh="四個模組：GeoTrust 資料完整性、GeoCatalog 資料目錄、OGC API Features、安全閘道（限流／金鑰／稽核）。v0.2.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
-   data-en="Four modules: GeoTrust data integrity, GeoCatalog dataset metadata registry, OGC API Features, and Security Gateway (rate limit / API keys / audit). v0.2.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
+<p data-zh="五個模組：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、OGC API Features、安全閘道（限流／金鑰／稽核）。v0.3.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
+   data-en="Five modules: GeoTrust data integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, OGC API Features, and Security Gateway (rate limit / API keys / audit). v0.3.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
 <div class="card"><h2>GeoTrust</h2>
 <p data-zh="SHA-256 manifest 與來源追溯 hash chain；驗證失敗絕不假裝通過。" data-en="SHA-256 manifests and provenance hash chains; a failed verification is never reported as passing."></p>
 <code>POST /api/geotrust/verify</code></div>
@@ -25,6 +25,11 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
    data-en="Dataset metadata catalog: source registration, license/attribution, spatial/temporal metadata, and version tracking bound to GeoTrust manifests; unknown metadata is labelled cannot_judge, never guessed."></p>
 <code>GET /api/catalog/datasets</code> <code>GET /api/catalog/datasets/{id}</code>
 <div id="catalog"></div></div>
+<div class="card"><h2>GeoProcess</h2>
+<p data-zh="空間分析：交集、緩衝區、空間篩選、點在多邊形內，附可重現處理紀錄與歷史；CRS 必須明示，非凸或有洞幾何標示 cannot_judge，不產生可能錯誤的結果。"
+   data-en="Spatial analysis: intersection, buffer, spatial filtering, and point-in-polygon with reproducible process records and history; CRS must be explicit, and non-convex or holed geometry is cannot_judge, never a possibly-wrong result."></p>
+<code>GET /api/process</code> <code>POST /api/process/buffer</code> <code>GET /api/process/history</code>
+<div id="process"></div></div>
 <div class="card"><h2>OGC API Features</h2>
 <p data-zh="標準 collections / items 查詢，支援 bbox 與分頁（CRS84，lon,lat）。" data-en="Standard collections / items queries with bbox and pagination (CRS84, lon,lat)."></p>
 <code>GET /ogc/collections</code> <code>GET /ogc/collections/{id}/items</code></div>
@@ -33,7 +38,7 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
 <code>GET /api/gateway/audit</code></div>
 <p><span data-zh="狀態" data-en="Status"></span>: <code id="health">…</code></p>
 <script>
-let lang='zh';let catalogData=null;
+let lang='zh';let catalogData=null;let processData=null;
 function renderCatalog(){const el=document.getElementById('catalog');if(!catalogData){el.textContent='…';return;}
 if(!catalogData.length){el.textContent=lang==='zh'?'目前無資料集':'No datasets registered';return;}
 el.innerHTML='';catalogData.forEach(d=>{const row=document.createElement('p');
@@ -44,9 +49,14 @@ row.textContent=title+' · '+(lang==='zh'?'授權':'License')+': '+lic+' · '+(l
 el.appendChild(row);});}
 function apply(){document.querySelectorAll('[data-zh]').forEach(e=>e.textContent=e.dataset[lang]);
 document.getElementById('langBtn').textContent=lang==='zh'?'English':'繁體中文';
-document.documentElement.lang=lang==='zh'?'zh-Hant':'en';renderCatalog();}
+document.documentElement.lang=lang==='zh'?'zh-Hant':'en';renderCatalog();renderProcess();}
 function toggleLang(){lang=lang==='zh'?'en':'zh';apply();}
 apply();
+function renderProcess(){const el=document.getElementById('process');if(!processData){el.textContent='…';return;}
+const ops=processData.operations.map(o=>o.id).join(', ');
+el.textContent=(lang==='zh'?'運算：':'Operations: ')+ops+' · '+(lang==='zh'?'歷史紀錄':'History entries')+': '+processData.history_entries;}
+fetch('/api/process').then(r=>r.json()).then(j=>{processData=j;renderProcess();})
+.catch(()=>{processData={operations:[],history_entries:'cannot_judge'};renderProcess();});
 fetch('/api/catalog/datasets').then(r=>r.json()).then(j=>{catalogData=j.datasets;renderCatalog();})
 .catch(()=>{catalogData=[];renderCatalog();});
 fetch('/healthz').then(r=>r.json()).then(j=>document.getElementById('health').textContent=j.service+' v'+j.version+' '+j.status)

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 — 2026-12-27
+- GeoProcess (`crates/geoprocess`): geometry intersection, point/polygon
+  buffer, spatial filtering (polygon/bbox/radius), point-in-polygon
+  (inside/outside/boundary, holes), reproducible process records
+  (input/output SHA-256, algorithm version, parameters; same input →
+  same record_id) and bounded in-memory processing history.
+- API: `GET /api/process`, `POST /api/process/point-in-polygon`,
+  `POST /api/process/intersection`, `POST /api/process/buffer`,
+  `POST /api/process/filter`, `GET /api/process/history`. POST/history
+  require x-api-key (503 cannot_judge when keys unconfigured).
+- Honest limits: CRS must be explicit (CRS84/EPSG:4326, input lon,lat);
+  intersection/polygon buffer support convex hole-free clip/target
+  polygons only (otherwise cannot_judge, never a wrong result);
+  distances/areas are local equirectangular approximations; history is
+  in-memory. Not an OGC API Processes implementation; no conformance
+  claimed.
+
 ## 0.2.0 — 2026-12-27
 - GeoCatalog (`crates/geocatalog`): dataset metadata registry — source
   registration, license/attribution metadata, spatial (explicit CRS,

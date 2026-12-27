@@ -1,6 +1,6 @@
 # AGENTS.md — AI agent handoff / AI 接續文件
 
-Taiwan GeoSecure (v0.2.0). Read this before changing code so any
+Taiwan GeoSecure (v0.3.0). Read this before changing code so any
 AI agent (Muse, ChatGPT, others) can continue without re-deriving context.
 
 ## Stable modules (do not rewrite without technical justification)
@@ -8,6 +8,8 @@ AI agent (Muse, ChatGPT, others) can continue without re-deriving context.
 - `crates/geocatalog` — dataset/source/license/spatial/temporal metadata,
   version tracking bound to GeoTrust manifests (v0.2.0). In-memory only;
   restart resets to demo seed. No OGC Records conformance claimed.
+- `crates/geoprocess` — intersection/buffer/spatial filter/
+  point-in-polygon, reproducible records + bounded history (v0.3.0).
 - `crates/ogc-features` — OGC API Features core types, bbox/pagination.
 - `crates/security-gateway` — hashed API keys, token bucket, audit ring.
 - Root binary — axum server only; business logic stays in crates.
@@ -22,7 +24,9 @@ AI agent (Muse, ChatGPT, others) can continue without re-deriving context.
 - One module at a time; report files/build/tests/security/limitations/next.
 
 ## Roadmap (Task 002 order)
-GeoCatalog (done v0.2.0) → GeoProcess → GeoCRS (TWD97/WGS84, never assume CRS) →
+GeoCatalog (done v0.2.0) → GeoProcess (done v0.3.0: intersection/
+buffer/filter/point-in-polygon, reproducible records; convex hole-free
+clip/target only, CRS explicit) → GeoCRS (TWD97/WGS84, never assume CRS) →
 OGC API expansion (Common/Records/Processes/Tiles/Connected Systems/EDR,
 official specs, no conformance claim without tests) → GeoStream
 (SensorThings evaluation first) → GeoRisk Evidence → Federation.

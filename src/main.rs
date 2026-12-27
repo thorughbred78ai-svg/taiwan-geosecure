@@ -1,12 +1,14 @@
 // Taiwan GeoSecure / 台灣 GeoSecure 地理空間資料基礎設施
 // Creator: HHHuang. License: MIT.
 //
-// Modules (v0.2.0):
+// Modules (v0.3.0):
 //   - GeoTrust (crates/geotrust): SHA-256 manifests, verification,
 //     provenance hash chain.
 //   - GeoCatalog (crates/geocatalog): dataset metadata, source
 //     registration, license/attribution, spatial/temporal metadata,
 //     version tracking bound to GeoTrust manifests.
+//   - GeoProcess (crates/geoprocess): intersection, buffer, spatial
+//     filtering, point-in-polygon, reproducible records + history.
 //   - OGC API Features (crates/ogc-features): landing page,
 //     conformance, collections, items (bbox + pagination, CRS84).
 //   - Security Gateway (crates/security-gateway): hashed API keys,
@@ -48,6 +50,7 @@ struct AppState {
     audit: AuditLog,
     collections: Vec<(Collection, Vec<Feature>)>,
     catalog: Mutex<geocatalog::Catalog>,
+    process_history: Mutex<geoprocess::ProcessHistory>,
 }
 
 type Shared = Arc<AppState>;
@@ -59,8 +62,8 @@ fn demo_collections() -> Vec<(Collection, Vec<Feature>)> {
             title: "示範站點（範例資料，非官方）".into(),
             title_en: "Demo stations (sample data, not official)".into(),
             description: "示範 collection，用於驗證 OGC 查詢；非任何機關即時資料。".into(),
-            description_en:
-                "Demo collection for OGC query verification; not live agency data.".into(),
+            description_en: "Demo collection for OGC query verification; not live agency data."
+                .into(),
             extent_bbox: Some([119.0, 21.5, 122.5, 25.5]),
         },
         vec![
@@ -120,7 +123,7 @@ async fn healthz(State(st): State<Shared>) -> Json<Value> {
         "service": SERVICE,
         "version": VERSION,
         "uptime_secs": st.started.elapsed().as_secs(),
-        "modules": ["geotrust", "geocatalog", "ogc-features", "security-gateway"],
+        "modules": ["geotrust", "geocatalog", "geoprocess", "ogc-features", "security-gateway"],
         "gateway_keys_configured": st.keys.is_configured(),
         "audit_entries": st.audit.len(),
     }))
@@ -130,13 +133,13 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
     Json(json!({
         "service": SERVICE,
         "version": VERSION,
-        "description_zh": "Taiwan GeoSecure：GeoTrust 資料完整性、GeoCatalog 資料目錄、OGC API Features、安全閘道。",
-        "description_en": "Taiwan GeoSecure: GeoTrust integrity, GeoCatalog dataset metadata registry, OGC API Features, and Security Gateway.",
+        "description_zh": "Taiwan GeoSecure：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、OGC API Features、安全閘道。",
+        "description_en": "Taiwan GeoSecure: GeoTrust integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, OGC API Features, and Security Gateway.",
         "creator": "HHHuang",
         "license": "MIT",
         "gateway": {
             "keys_configured": st.keys.is_configured(),
-            "auth": if st.keys.is_configured() { "x-api-key required for POST /api/catalog/*, /api/geotrust/verify and /api/gateway/audit" } else { "cannot_judge: GEOSEcure_API_KEYS not configured" },
+            "auth": if st.keys.is_configured() { "x-api-key required for POST /api/catalog/*, POST /api/process/*, /api/geotrust/verify and /api/gateway/audit" } else { "cannot_judge: GEOSEcure_API_KEYS not configured" },
             "rate_limit": "token bucket burst 60, refill 1/s per identity"
         },
         "catalog": {
@@ -146,6 +149,14 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "note_en": "Unknown license/spatial/temporal metadata is cannot_judge, never guessed; no OGC Records conformance is claimed.",
             "note_zh": "未知授權/空間/時間 metadata 標示 cannot_judge，絕不臆測；不宣稱 OGC Records 符合性。"
         },
+        "process": {
+            "operations": ["point_in_polygon", "intersection", "buffer", "spatial_filter"],
+            "algorithm_version": geoprocess::ALGORITHM_VERSION,
+            "history_entries": st.process_history.lock().map(|h| h.len()).unwrap_or(0),
+            "persistence": "in-memory (restart resets processing history)",
+            "note_en": "CRS must be explicit (CRS84/EPSG:4326, input lon,lat); convex hole-free clip/target only for intersection/polygon buffer; not OGC API Processes, no conformance claimed.",
+            "note_zh": "CRS 必須明示（CRS84/EPSG:4326，輸入 lon,lat）；交集/多邊形緩衝僅支援無洞凸多邊形；非 OGC API Processes，不宣稱符合性。"
+        },
         "endpoints": ["/", "/healthz", "/api/info", "/ogc", "/ogc/conformance",
             "/ogc/collections", "/ogc/collections/{id}/items",
             "/api/catalog/sources", "POST /api/catalog/sources",
@@ -153,6 +164,9 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "/api/catalog/datasets/{id}",
             "POST /api/catalog/datasets/{id}/versions",
             "POST /api/catalog/datasets/{id}/verify",
+            "/api/process", "POST /api/process/point-in-polygon",
+            "POST /api/process/intersection", "POST /api/process/buffer",
+            "POST /api/process/filter", "/api/process/history",
             "POST /api/geotrust/verify", "/api/gateway/audit"]
     }))
 }
@@ -480,6 +494,262 @@ async fn catalog_verify(
     })))
 }
 
+// ---- GeoProcess API --------------------------------------------------
+// POST operations require the Security Gateway x-api-key (503
+// cannot_judge when keys are unconfigured). Every run returns a
+// reproducible process record and is kept in bounded in-memory history.
+
+fn process_error(e: geoprocess::ProcessError) -> (StatusCode, Json<Value>) {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(json!({
+            "error": e.code,
+            "status": if e.code == "unsupported_geometry" { "cannot_judge" } else { "invalid_request" },
+            "message_zh": e.message_zh,
+            "message_en": e.message_en,
+        })),
+    )
+}
+
+fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finish_process(
+    st: &Shared,
+    identity: &str,
+    path: &str,
+    operation: &str,
+    crs: &str,
+    input: &Value,
+    parameters: Value,
+    mut result: Value,
+) -> Json<Value> {
+    let record = geoprocess::make_record(operation, crs, input, &result, parameters, now_unix());
+    if let Ok(mut h) = st.process_history.lock() {
+        h.push(record.clone());
+    }
+    st.audit.record(identity, "POST", path, "allow");
+    if let Some(obj) = result.as_object_mut() {
+        obj.insert("process_record".into(), json!(record));
+    }
+    Json(result)
+}
+
+async fn process_info(State(st): State<Shared>) -> Json<Value> {
+    Json(json!({
+        "module": "geoprocess",
+        "algorithm_version": geoprocess::ALGORITHM_VERSION,
+        "operations": [
+            {"id": "point_in_polygon", "path": "POST /api/process/point-in-polygon",
+             "input": {"crs": "CRS84", "point": [121.5, 25.0], "polygon": {"exterior": [[121.0,24.0],[122.0,24.0],[122.0,26.0],[121.0,26.0]], "holes": []}}},
+            {"id": "intersection", "path": "POST /api/process/intersection",
+             "input": {"crs": "CRS84", "subject": {"exterior": [[0,0],[10,0],[10,10],[0,10]]}, "clip": {"exterior": [[5,5],[15,5],[15,15],[5,15]]}}},
+            {"id": "buffer", "path": "POST /api/process/buffer",
+             "input": {"crs": "CRS84", "point": [121.5, 25.0], "distance_m": 1000, "segments": 32}},
+            {"id": "spatial_filter", "path": "POST /api/process/filter",
+             "input": {"crs": "CRS84", "points": [{"id": "a", "coord": [121.5, 25.0]}], "bbox": [121.0, 24.0, 122.0, 26.0]}}
+        ],
+        "history_entries": st.process_history.lock().map(|h| h.len()).unwrap_or(0),
+        "auth": "x-api-key required for POST /api/process/* and GET /api/process/history; 503 cannot_judge when keys unconfigured",
+        "limitations_en": "CRS explicit (CRS84/EPSG:4326, input lon,lat); intersection/polygon buffer: convex hole-free clip/target only, otherwise cannot_judge; local equirectangular distance/area approximation; not OGC API Processes, no conformance claimed.",
+        "limitations_zh": "CRS 必須明示（CRS84/EPSG:4326，輸入 lon,lat）；交集/多邊形緩衝僅支援無洞凸多邊形，否則 cannot_judge；距離/面積為本地等距圓柱近似；非 OGC API Processes，不宣稱符合性。"
+    }))
+}
+
+#[derive(Deserialize)]
+struct PointInPolygonRequest {
+    crs: Option<String>,
+    point: geoprocess::Coord,
+    polygon: geoprocess::Polygon,
+}
+
+async fn process_point_in_polygon(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<PointInPolygonRequest>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/process/point-in-polygon")?;
+    let crs = geoprocess::validate_crs(req.crs.as_deref()).map_err(process_error)?;
+    let location = geoprocess::point_in_polygon(req.point, &req.polygon).map_err(process_error)?;
+    let input = json!({"point": req.point, "polygon": req.polygon});
+    Ok(finish_process(
+        &st,
+        &identity,
+        "/api/process/point-in-polygon",
+        "point_in_polygon",
+        &crs,
+        &input,
+        json!({}),
+        json!({"location": location, "crs": crs}),
+    ))
+}
+
+#[derive(Deserialize)]
+struct IntersectionRequest {
+    crs: Option<String>,
+    subject: geoprocess::Polygon,
+    clip: geoprocess::Polygon,
+}
+
+async fn process_intersection(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<IntersectionRequest>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/process/intersection")?;
+    let crs = geoprocess::validate_crs(req.crs.as_deref()).map_err(process_error)?;
+    let hit = geoprocess::intersection(&req.subject, &req.clip).map_err(process_error)?;
+    let area = match &hit {
+        Some(p) => Some(geoprocess::polygon_area_m2(p).map_err(process_error)?),
+        None => None,
+    };
+    let input = json!({"subject": req.subject, "clip": req.clip});
+    Ok(finish_process(
+        &st,
+        &identity,
+        "/api/process/intersection",
+        "intersection",
+        &crs,
+        &input,
+        json!({}),
+        json!({"intersects": hit.is_some(), "geometry": hit, "area_m2_approx": area, "crs": crs}),
+    ))
+}
+
+#[derive(Deserialize)]
+struct BufferRequest {
+    crs: Option<String>,
+    point: Option<geoprocess::Coord>,
+    polygon: Option<geoprocess::Polygon>,
+    distance_m: f64,
+    segments: Option<usize>,
+}
+
+async fn process_buffer(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<BufferRequest>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/process/buffer")?;
+    let crs = geoprocess::validate_crs(req.crs.as_deref()).map_err(process_error)?;
+    let segments = req.segments.unwrap_or(32);
+    let geometry = match (&req.point, &req.polygon) {
+        (Some(p), None) => geoprocess::buffer_point(*p, req.distance_m, segments),
+        (None, Some(poly)) => geoprocess::buffer_polygon(poly, req.distance_m),
+        _ => Err(geoprocess::ProcessError {
+            code: "invalid_request",
+            message_zh: "緩衝區必須恰好提供 point 或 polygon 其中之一".into(),
+            message_en: "Buffer requires exactly one of point or polygon".into(),
+        }),
+    }
+    .map_err(process_error)?;
+    let area = geoprocess::polygon_area_m2(&geometry).map_err(process_error)?;
+    let input = json!({"point": req.point, "polygon": req.polygon});
+    Ok(finish_process(
+        &st,
+        &identity,
+        "/api/process/buffer",
+        "buffer",
+        &crs,
+        &input,
+        json!({"distance_m": req.distance_m, "segments": segments}),
+        json!({"geometry": geometry, "area_m2_approx": area, "crs": crs}),
+    ))
+}
+
+#[derive(Deserialize)]
+struct FilterRequest {
+    crs: Option<String>,
+    points: Vec<geoprocess::NamedPoint>,
+    polygon: Option<geoprocess::Polygon>,
+    bbox: Option<[f64; 4]>,
+    center: Option<geoprocess::Coord>,
+    radius_m: Option<f64>,
+}
+
+async fn process_filter(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<FilterRequest>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/process/filter")?;
+    let crs = geoprocess::validate_crs(req.crs.as_deref()).map_err(process_error)?;
+    let kinds = [
+        req.polygon.is_some(),
+        req.bbox.is_some(),
+        req.center.is_some(),
+    ]
+    .iter()
+    .filter(|b| **b)
+    .count();
+    let (matched, kind) = match kinds {
+        1 if req.polygon.is_some() => (
+            geoprocess::filter_in_polygon(&req.points, req.polygon.as_ref().unwrap()),
+            "polygon",
+        ),
+        1 if req.bbox.is_some() => (
+            geoprocess::filter_in_bbox(&req.points, req.bbox.unwrap()),
+            "bbox",
+        ),
+        1 => match req.radius_m {
+            Some(r) => (
+                geoprocess::filter_within_radius(&req.points, req.center.unwrap(), r),
+                "radius",
+            ),
+            None => (
+                Err(geoprocess::ProcessError {
+                    code: "invalid_request",
+                    message_zh: "中心點篩選必須提供 radius_m".into(),
+                    message_en: "Center filtering requires radius_m".into(),
+                }),
+                "radius",
+            ),
+        },
+        _ => (
+            Err(geoprocess::ProcessError {
+                code: "invalid_request",
+                message_zh: "空間篩選必須恰好提供 polygon、bbox 或 center 其中之一".into(),
+                message_en: "Spatial filter requires exactly one of polygon, bbox, or center"
+                    .into(),
+            }),
+            "invalid",
+        ),
+    };
+    let matched = matched.map_err(process_error)?;
+    let input = json!({"points": req.points, "polygon": req.polygon, "bbox": req.bbox,
+        "center": req.center, "radius_m": req.radius_m});
+    Ok(finish_process(
+        &st,
+        &identity,
+        "/api/process/filter",
+        "spatial_filter",
+        &crs,
+        &input,
+        json!({"filter": kind}),
+        json!({"filter": kind, "matched": matched.len(), "points": matched, "crs": crs}),
+    ))
+}
+
+async fn process_history(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/process/history")?;
+    st.audit
+        .record(&identity, "GET", "/api/process/history", "allow");
+    let guard = st.process_history.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(Json(json!({
+        "entries": guard.recent(100),
+        "total": guard.len(),
+        "persistence": "in-memory (restart resets processing history)"
+    })))
+}
+
 fn router(state: Shared) -> Router {
     let mw_state = state.clone();
     Router::new()
@@ -505,6 +775,15 @@ fn router(state: Shared) -> Router {
             post(catalog_add_version),
         )
         .route("/api/catalog/datasets/{id}/verify", post(catalog_verify))
+        .route("/api/process", get(process_info))
+        .route(
+            "/api/process/point-in-polygon",
+            post(process_point_in_polygon),
+        )
+        .route("/api/process/intersection", post(process_intersection))
+        .route("/api/process/buffer", post(process_buffer))
+        .route("/api/process/filter", post(process_filter))
+        .route("/api/process/history", get(process_history))
         .route("/api/geotrust/verify", post(geotrust_verify))
         .route("/api/gateway/audit", get(gateway_audit))
         .layer(axum::middleware::from_fn(
@@ -621,6 +900,7 @@ async fn main() {
         audit: AuditLog::new(DEFAULT_AUDIT_CAPACITY),
         collections: demo_collections(),
         catalog: Mutex::new(geocatalog::demo_catalog()),
+        process_history: Mutex::new(geoprocess::ProcessHistory::default()),
     });
     let app = router(state.clone());
     let listener = match socket_activated_listener() {
@@ -675,6 +955,7 @@ mod tests {
             audit: AuditLog::new(10),
             collections: demo_collections(),
             catalog: Mutex::new(geocatalog::demo_catalog()),
+            process_history: Mutex::new(geoprocess::ProcessHistory::default()),
         })
     }
 
