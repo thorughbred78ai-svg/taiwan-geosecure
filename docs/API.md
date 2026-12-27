@@ -58,6 +58,13 @@ Base: `http://127.0.0.1:8937` (loopback default).
 | GET | `/api/stream/datastreams/{id}/stats` | – | count/with/without, min/max/mean, first/last/change, trend |
 | GET | `/api/stream/datastreams/{id}/observations.csv` | – | CSV export (`from`/`to`) |
 | POST | `/api/stream/normalize` | x-api-key | `{source, payload, datastream_id?}`; sources: taiwan-water-hub, taiwan-water-level-alert, taiwan-air-quality, taiwan-tdx-status, generic |
+| GET | `/api/evidence` | – | GeoRisk Evidence info/counts/format (bilingual) |
+| GET | `/api/evidence/schema` | – | machine-readable `georisk-evidence/1.0` format |
+| GET | `/api/evidence/records` | – | summaries: `status`, `q`, `limit`, `offset` |
+| POST | `/api/evidence/records` | x-api-key | create auditable record (201; identical claim idempotent 200); gaps ⇒ status cannot_judge |
+| GET | `/api/evidence/records/{id}` | – | full record; unknown id ⇒ 404 cannot_judge |
+| POST | `/api/evidence/validate` | x-api-key | dry-run hash + completeness, not stored |
+| POST | `/api/evidence/verify` | x-api-key | record ⇒ verified_complete / cannot_judge / mismatch |
 | POST | `/api/geotrust/verify` | x-api-key | manifest + data → verified bool |
 | GET | `/api/gateway/audit` | x-api-key | recent audit entries (no keys) |
 
@@ -69,8 +76,9 @@ Dataset metadata fields: `title_zh/title_en`, `description_zh/en`,
 reported under `completeness` as `cannot_judge`, never guessed. OGC expansion (Common/Records/Processes/Tiles/Connected Systems/EDR) is
 incremental and not certified; `conformsTo` lists only OGC API Features
 classes, expansion standards carry `conformance_claimed: false` — see
-docs/OGC.md. Catalog, process history, and the GeoStream store are in-memory
-(v0.6.0); restart resets all to demo seeds. GeoStream
+docs/OGC.md. Catalog, process history, the GeoStream store, and the GeoRisk
+Evidence store are in-memory (v0.7.0); restart resets all to demo
+seeds. GeoStream
 (Thing/Datastream/Observation) adopts SensorThings/Connected Systems
 vocabulary only — not certified, no conformance claimed; empty series
 and null results are cannot_judge, gaps are never interpolated. See
@@ -78,7 +86,15 @@ docs/GEOSTREAM.md. GeoProcess: CRS explicit (CRS84/EPSG:4326, input
 lon,lat); intersection/polygon buffer convex hole-free clip/target only,
 otherwise cannot_judge; OGC Processes sync execution wraps the four
 operations incrementally, no conformance claimed.
-GeoCRS: only EPSG:3826 (TWD97 / TM2 zone 121, easting/northing metres),
+GeoRisk Evidence (`georisk-evidence/1.0`): records bind input
+dataset ids/versions/integrity refs, algorithm/model versions (or
+explicit model_not_applicable), parameters, execution timestamp
+(RFC 3339 with timezone; naive rejected, omitted = server receipt
+labelled + cannot_judge), output ref, bilingual limitations, and
+uncertainty; evidence_id is the SHA-256 content hash over canonical
+sorted-key JSON. Missing evidence ⇒ status cannot_judge, never
+safe; verify proves non-alteration + completeness only. See
+docs/EVIDENCE.md. GeoCRS: only EPSG:3826 (TWD97 / TM2 zone 121, easting/northing metres),
 EPSG:4326 (authority lat,lon) and CRS84 (lon,lat); missing/ambiguous
 (bare TWD97/WGS84)/unknown CRS and EPSG:3825 (zone 119) → 400
 cannot_judge, never guessed or substituted. Axis orders default to
@@ -88,9 +104,9 @@ looking TWD97 input is refused, never auto-swapped. Accuracy ~1 m
 class (EPSG:3830 null datum transformation; projection <1 mm in area
 of use), not cadastral/cm surveying. See docs/CRS.md.
 
-Errors: 400 invalid field/bbox/manifest mismatch, 401 bad key, 404 unknown
-source/dataset/collection/thing/datastream, 409 duplicate
-source/dataset/version/thing/datastream, 413 GeoStream capacity, 429 rate
+Errors: 400 invalid field/bbox/manifest mismatch/evidence claim, 401 bad key, 404 unknown
+source/dataset/collection/thing/datastream/evidence record, 409 duplicate
+source/dataset/version/thing/datastream, 413 GeoStream/evidence capacity, 429 rate
 limit, 503 cannot_judge (keys unconfigured). Catalog errors include a
 stable `error` code plus `message_zh`/`message_en`. Rate limit: burst 60,
 refill 1/s.

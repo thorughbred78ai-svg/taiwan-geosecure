@@ -1,6 +1,6 @@
 [package]
 name = "geoprocess"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2021"
 description = "GeoProcess spatial analysis: intersection, buffer, spatial filtering, point-in-polygon, reproducible processing metadata and history"
 license = "MIT"

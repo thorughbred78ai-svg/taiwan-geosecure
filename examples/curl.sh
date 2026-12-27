@@ -23,6 +23,9 @@ curl -s "$BASE/api/stream/datastreams"; echo
 curl -s "$BASE/api/stream/datastreams/demo-rainfall/observations"; echo
 curl -s "$BASE/api/stream/datastreams/demo-rainfall/stats"; echo
 curl -s "$BASE/api/stream/datastreams/demo-rainfall/observations.csv"; echo
+curl -s "$BASE/api/evidence"; echo
+curl -s "$BASE/api/evidence/schema"; echo
+curl -s "$BASE/api/evidence/records"; echo
 # Live MIT normalization check (needs a local test key in env):
 # GEOSEcure_API_KEY=... python3 examples/verify_mit_timeseries.py
 # Authenticated (set GEOSEcure_API_KEY locally, never commit):

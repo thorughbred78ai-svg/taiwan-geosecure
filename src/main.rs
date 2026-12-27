@@ -1,7 +1,7 @@
 // Taiwan GeoSecure / 台灣 GeoSecure 地理空間資料基礎設施
 // Creator: HHHuang. License: MIT.
 //
-// Modules (v0.6.0):
+// Modules (v0.7.0):
 //   - GeoTrust (crates/geotrust): SHA-256 manifests, verification,
 //     provenance hash chain.
 //   - GeoCatalog (crates/geocatalog): dataset metadata, source
@@ -25,6 +25,12 @@
 //     Connected Systems (neither conformance claimed), statistics,
 //     CSV export, and normalizers for local MIT time-series APIs;
 //     empty series are cannot_judge, never interpolated.
+//   - GeoRisk Evidence (crates/georisk-evidence, v0.7.0):
+//     standardized auditable analysis-result records (input dataset
+//     ids/versions/integrity refs, algorithm/model versions,
+//     parameters, execution timestamp, output ref, bilingual
+//     limitations + uncertainty, SHA-256 content hash); missing
+//     evidence is cannot_judge, never a verdict.
 //   - Security Gateway (crates/security-gateway): hashed API keys,
 //     token-bucket rate limiting, audit ring buffer.
 // Server: axum, mimalloc, systemd socket activation (fd 3) or direct
@@ -66,6 +72,7 @@ struct AppState {
     catalog: Mutex<geocatalog::Catalog>,
     process_history: Mutex<geoprocess::ProcessHistory>,
     stream: Mutex<geostream::StreamStore>,
+    evidence: Mutex<georisk_evidence::EvidenceStore>,
 }
 
 type Shared = Arc<AppState>;
@@ -138,7 +145,7 @@ async fn healthz(State(st): State<Shared>) -> Json<Value> {
         "service": SERVICE,
         "version": VERSION,
         "uptime_secs": st.started.elapsed().as_secs(),
-        "modules": ["geotrust", "geocatalog", "geoprocess", "geocrs", "ogc-features", "ogc-expansion", "geostream", "security-gateway"],
+        "modules": ["geotrust", "geocatalog", "geoprocess", "geocrs", "ogc-features", "ogc-expansion", "geostream", "georisk-evidence", "security-gateway"],
         "gateway_keys_configured": st.keys.is_configured(),
         "audit_entries": st.audit.len(),
     }))
@@ -148,13 +155,13 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
     Json(json!({
         "service": SERVICE,
         "version": VERSION,
-        "description_zh": "Taiwan GeoSecure：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統（TWD97/WGS 84）、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、GeoStream 時間序列/感測整合（Thing/Datastream/Observation，未認證）、安全閘道。",
-        "description_en": "Taiwan GeoSecure: GeoTrust integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS (TWD97/WGS 84), OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), GeoStream time-series/sensor integration (Thing/Datastream/Observation, not certified), and Security Gateway.",
+        "description_zh": "Taiwan GeoSecure：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統（TWD97/WGS 84）、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、GeoStream 時間序列/感測整合（Thing/Datastream/Observation，未認證）、GeoRisk Evidence 可稽核分析結果紀錄、安全閘道。",
+        "description_en": "Taiwan GeoSecure: GeoTrust integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS (TWD97/WGS 84), OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), GeoStream time-series/sensor integration (Thing/Datastream/Observation, not certified), GeoRisk Evidence auditable analysis-result records, and Security Gateway.",
         "creator": "HHHuang",
         "license": "MIT",
         "gateway": {
             "keys_configured": st.keys.is_configured(),
-            "auth": if st.keys.is_configured() { "x-api-key required for POST /api/catalog/*, POST /api/process/*, POST /api/crs/*, POST /api/stream/*, /api/geotrust/verify and /api/gateway/audit" } else { "cannot_judge: GEOSEcure_API_KEYS not configured" },
+            "auth": if st.keys.is_configured() { "x-api-key required for POST /api/catalog/*, POST /api/process/*, POST /api/crs/*, POST /api/stream/*, POST /api/evidence/*, /api/geotrust/verify and /api/gateway/audit" } else { "cannot_judge: GEOSEcure_API_KEYS not configured" },
             "rate_limit": "token bucket burst 60, refill 1/s per identity"
         },
         "catalog": {
@@ -200,6 +207,15 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "honesty_en": "Empty series and null results are cannot_judge (never safe/good, never zero); gaps are never interpolated; naive datetimes are Asia/Taipei (+08:00).",
             "honesty_zh": "空歷線與 null 測值標示 cannot_judge（不代表安全/良好，也不當作零）；缺口絕不內插；無時區時間以 Asia/Taipei（+08:00）解讀。"
         },
+        "georisk_evidence": {
+            "schema_version": georisk_evidence::SCHEMA_VERSION,
+            "records": st.evidence.lock().map(|g| g.len()).unwrap_or(0),
+            "cannot_judge_records": st.evidence.lock().map(|g| g.cannot_judge_count()).unwrap_or(0),
+            "persistence": "in-memory (restart resets to the seeded demo record)",
+            "auth": "POST /api/evidence/records|validate|verify require x-api-key; 503 cannot_judge when keys unconfigured; reads public",
+            "note_en": georisk_evidence::NOTE_EN,
+            "note_zh": georisk_evidence::NOTE_ZH
+        },
         "endpoints": ["/", "/healthz", "/api/info", "/ogc", "/ogc/conformance", "/ogc/api",
             "/ogc/records/collections", "/ogc/records/collections/{id}/items",
             "/ogc/records/collections/{id}/items/{recordId}",
@@ -229,6 +245,9 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "/api/stream/datastreams/{id}/stats",
             "/api/stream/datastreams/{id}/observations.csv",
             "POST /api/stream/normalize",
+            "/api/evidence", "/api/evidence/schema", "/api/evidence/records",
+            "POST /api/evidence/records", "/api/evidence/records/{id}",
+            "POST /api/evidence/validate", "POST /api/evidence/verify",
             "POST /api/geotrust/verify", "/api/gateway/audit"]
     }))
 }
@@ -1801,6 +1820,157 @@ async fn stream_normalize(
     })))
 }
 
+// ---- GeoRisk Evidence API -------------------------------------------
+// Standardized auditable analysis-result records. Reads public;
+// create/validate/verify require x-api-key (503 cannot_judge when
+// keys unconfigured). A record with evidentiary gaps is stored as
+// cannot_judge, never presented as verified/safe; verification
+// proves non-alteration + completeness only, not correctness.
+
+fn evidence_error(e: georisk_evidence::EvidenceError) -> (StatusCode, Json<Value>) {
+    let status = match e.code {
+        "capacity_exceeded" | "record_too_large" => StatusCode::PAYLOAD_TOO_LARGE,
+        _ => StatusCode::BAD_REQUEST,
+    };
+    (
+        status,
+        Json(json!({
+            "error": e.code,
+            "message_zh": e.message_zh,
+            "message_en": e.message_en,
+        })),
+    )
+}
+
+async fn evidence_info(State(st): State<Shared>) -> Json<Value> {
+    let guard = st.evidence.lock().unwrap_or_else(|e| e.into_inner());
+    Json(json!({
+        "module": "georisk-evidence",
+        "version": VERSION,
+        "schema_version": georisk_evidence::SCHEMA_VERSION,
+        "records": guard.len(),
+        "cannot_judge_records": guard.cannot_judge_count(),
+        "persistence": "in-memory (restart resets to the seeded demo record, status cannot_judge)",
+        "auth": "POST /api/evidence/records|validate|verify require x-api-key; 503 cannot_judge when keys unconfigured; reads public",
+        "format_en": "Each record binds input dataset ids/versions/integrity refs (SHA-256 / GeoTrust manifest hash), algorithm id+version, model id+version (or explicit not-applicable), parameters, execution timestamp (RFC 3339 with timezone; omitted = server receipt time labelled as such), output ref (+SHA-256), bilingual limitations, and uncertainty (level + bilingual description + optional quantitative value). evidence_id is the SHA-256 content hash over canonical sorted-key JSON; identical claims are idempotent.",
+        "format_zh": "每筆紀錄綁定輸入資料集 id/版本/完整性參照（SHA-256／GeoTrust manifest 雜湊）、演算法 id+版本、模型 id+版本（或明示不適用）、參數、執行時間戳（含時區 RFC 3339；缺失以伺服器接收時間標示）、輸出參照（+SHA-256）、雙語限制與不確定性（等級+雙語說明+可選量化值）。evidence_id 為 canonical 排序鍵 JSON 的 SHA-256 內容雜湊；相同主張冪等。",
+        "note_en": georisk_evidence::NOTE_EN,
+        "note_zh": georisk_evidence::NOTE_ZH,
+        "endpoints": ["/api/evidence/schema", "/api/evidence/records",
+            "POST /api/evidence/records", "/api/evidence/records/{id}",
+            "POST /api/evidence/validate", "POST /api/evidence/verify"]
+    }))
+}
+
+async fn evidence_schema() -> Json<Value> {
+    Json(georisk_evidence::schema_json())
+}
+
+#[derive(Deserialize)]
+struct EvidenceListQuery {
+    status: Option<String>,
+    q: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+}
+
+async fn evidence_records(
+    State(st): State<Shared>,
+    Query(q): Query<EvidenceListQuery>,
+) -> Json<Value> {
+    let guard = st.evidence.lock().unwrap_or_else(|e| e.into_inner());
+    let items = guard.list(q.status.as_deref(), q.q.as_deref());
+    let (items, total) = page(items, q.limit, q.offset);
+    Json(json!({ "records": items, "count": items.len(), "total": total }))
+}
+
+async fn evidence_record(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let guard = st.evidence.lock().unwrap_or_else(|e| e.into_inner());
+    match guard.get(&id) {
+        Some(r) => Ok(Json(serde_json::to_value(r).unwrap_or(Value::Null))),
+        None => Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "evidence record not found", "id": id,
+                "status": "cannot_judge"})),
+        )),
+    }
+}
+
+async fn evidence_create(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<georisk_evidence::EvidenceInput>,
+) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/evidence/records")?;
+    let mut guard = st.evidence.lock().unwrap_or_else(|e| e.into_inner());
+    let (record, created) = guard
+        .insert(req, &identity, now_unix())
+        .map_err(evidence_error)?;
+    st.audit.record(
+        &identity,
+        "POST",
+        "/api/evidence/records",
+        if created { "allow" } else { "allow_duplicate" },
+    );
+    Ok((
+        if created {
+            StatusCode::CREATED
+        } else {
+            StatusCode::OK
+        },
+        Json(json!({
+            "created": created,
+            "record": serde_json::to_value(&record).unwrap_or(Value::Null),
+        })),
+    ))
+}
+
+/// Dry-run: build the record (hash + completeness) without storing.
+async fn evidence_validate(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<georisk_evidence::EvidenceInput>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/evidence/validate")?;
+    let previous_known = req
+        .previous_evidence_id
+        .as_deref()
+        .map(|p| st.evidence.lock().map(|g| g.contains(p)).unwrap_or(false));
+    let record = georisk_evidence::build_record(req, &identity, now_unix(), previous_known)
+        .map_err(evidence_error)?;
+    st.audit
+        .record(&identity, "POST", "/api/evidence/validate", "allow");
+    Ok(Json(json!({
+        "valid": true,
+        "stored": false,
+        "record": serde_json::to_value(&record).unwrap_or(Value::Null),
+    })))
+}
+
+/// Verify a submitted record's content hash + completeness.
+async fn evidence_verify(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<georisk_evidence::EvidenceRecord>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/evidence/verify")?;
+    let result = georisk_evidence::verify_record(&req);
+    st.audit.record(
+        &identity,
+        "POST",
+        "/api/evidence/verify",
+        if result["hash_match"] == true {
+            "allow"
+        } else {
+            "deny_integrity"
+        },
+    );
+    Ok(Json(result))
+}
+
 fn router(state: Shared) -> Router {
     let mw_state = state.clone();
     Router::new()
@@ -1894,6 +2064,15 @@ fn router(state: Shared) -> Router {
             get(stream_observations_csv),
         )
         .route("/api/stream/normalize", post(stream_normalize))
+        .route("/api/evidence", get(evidence_info))
+        .route("/api/evidence/schema", get(evidence_schema))
+        .route(
+            "/api/evidence/records",
+            get(evidence_records).post(evidence_create),
+        )
+        .route("/api/evidence/records/{id}", get(evidence_record))
+        .route("/api/evidence/validate", post(evidence_validate))
+        .route("/api/evidence/verify", post(evidence_verify))
         .route("/api/geotrust/verify", post(geotrust_verify))
         .route("/api/gateway/audit", get(gateway_audit))
         .layer(axum::middleware::from_fn(
@@ -2012,6 +2191,7 @@ async fn main() {
         catalog: Mutex::new(geocatalog::demo_catalog()),
         process_history: Mutex::new(geoprocess::ProcessHistory::default()),
         stream: Mutex::new(geostream::demo_store()),
+        evidence: Mutex::new(georisk_evidence::demo_store()),
     });
     let app = router(state.clone());
     let listener = match socket_activated_listener() {
@@ -2068,6 +2248,7 @@ mod tests {
             catalog: Mutex::new(geocatalog::demo_catalog()),
             process_history: Mutex::new(geoprocess::ProcessHistory::default()),
             stream: Mutex::new(geostream::demo_store()),
+            evidence: Mutex::new(georisk_evidence::demo_store()),
         })
     }
 
@@ -2558,6 +2739,94 @@ mod tests {
         .await
         .unwrap_err();
         assert_eq!(err.0, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn evidence_create_validate_verify_flow() {
+        let claim = || -> georisk_evidence::EvidenceInput {
+            serde_json::from_value(json!({
+                "title_zh": "測試分析", "title_en": "Test analysis",
+                "input_datasets": [{"dataset_id": "ds-1", "version": "v1",
+                    "integrity_ref": {"kind": "sha256",
+                        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}],
+                "algorithm": {"id": "algo", "version": "1.0"},
+                "model_not_applicable": true,
+                "parameters": {"threshold": 10},
+                "executed_at": "2026-12-27T10:00:00+08:00",
+                "output_ref": {"id": "out-1",
+                    "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+                "limitations": [{"zh": "僅供參考。", "en": "Reference only."}],
+                "uncertainty": {"level": "low",
+                    "description_zh": "誤差小。", "description_en": "Small error."}
+            }))
+            .unwrap()
+        };
+        // Unconfigured keys: 503 cannot_judge, never silently allowed.
+        let err = evidence_create(State(state_with_keys("")), HeaderMap::new(), Json(claim()))
+            .await
+            .unwrap_err();
+        assert_eq!(err.0, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(err.1 .0["status"], "cannot_judge");
+        // Wrong key: 401.
+        let st = state_with_keys("alice:s3cret");
+        let mut bad = HeaderMap::new();
+        bad.insert("x-api-key", "wrong".parse().unwrap());
+        let err = evidence_create(State(st.clone()), bad, Json(claim()))
+            .await
+            .unwrap_err();
+        assert_eq!(err.0, StatusCode::UNAUTHORIZED);
+        // Demo seed is listed publicly and labelled cannot_judge.
+        let Json(v) = evidence_records(
+            State(st.clone()),
+            Query(EvidenceListQuery {
+                status: Some("cannot_judge".into()),
+                q: None,
+                limit: None,
+                offset: None,
+            }),
+        )
+        .await;
+        assert_eq!(v["total"], 1);
+        assert_eq!(v["records"][0]["demo"], true);
+        // Validate is a dry run; create stores; re-create is idempotent.
+        let mut h = HeaderMap::new();
+        h.insert("x-api-key", "s3cret".parse().unwrap());
+        let Json(v) = evidence_validate(State(st.clone()), h.clone(), Json(claim()))
+            .await
+            .unwrap();
+        assert_eq!(v["stored"], false);
+        assert_eq!(v["record"]["status"], "recorded");
+        let (code, Json(v)) = evidence_create(State(st.clone()), h.clone(), Json(claim()))
+            .await
+            .unwrap();
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(v["created"], true);
+        let id = v["record"]["evidence_id"].as_str().unwrap().to_string();
+        let (code, Json(v)) = evidence_create(State(st.clone()), h.clone(), Json(claim()))
+            .await
+            .unwrap();
+        assert_eq!(code, StatusCode::OK);
+        assert_eq!(v["created"], false);
+        // Public read by id; unknown id is 404 cannot_judge.
+        let Json(v) = evidence_record(State(st.clone()), Path(id.clone()))
+            .await
+            .unwrap();
+        assert_eq!(v["evidence_id"], id);
+        let err = evidence_record(State(st.clone()), Path("nope".into()))
+            .await
+            .unwrap_err();
+        assert_eq!(err.0, StatusCode::NOT_FOUND);
+        // Verify: intact record verifies; tampered copy mismatches.
+        let record: georisk_evidence::EvidenceRecord = serde_json::from_value(v.clone()).unwrap();
+        let Json(v) = evidence_verify(State(st.clone()), h.clone(), Json(record.clone()))
+            .await
+            .unwrap();
+        assert_eq!(v["status"], "verified_complete");
+        let mut tampered = record;
+        tampered.title_en = "Edited".into();
+        let Json(v) = evidence_verify(State(st), h, Json(tampered)).await.unwrap();
+        assert_eq!(v["status"], "mismatch");
+        assert_eq!(v["hash_match"], false);
     }
 
     #[test]

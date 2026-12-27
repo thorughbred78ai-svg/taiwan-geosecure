@@ -1,6 +1,6 @@
 # AGENTS.md — AI agent handoff / AI 接續文件
 
-Taiwan GeoSecure (v0.6.0). Read this before changing code so any
+Taiwan GeoSecure (v0.7.0). Read this before changing code so any
 AI agent (Muse, ChatGPT, others) can continue without re-deriving context.
 
 ## Stable modules (do not rewrite without technical justification)
@@ -26,6 +26,15 @@ AI agent (Muse, ChatGPT, others) can continue without re-deriving context.
   vocabulary only; NOT certified, no conformance claimed. In-memory;
   empty/null = cannot_judge, never interpolated; naive time =
   Asia/Taipei. Evaluation + live verification in docs/GEOSTREAM.md.
+- `crates/georisk-evidence` — standardized auditable analysis-result
+  records (v0.7.0, `georisk-evidence/1.0`): input dataset
+  ids/versions/integrity refs, algorithm/model versions (or explicit
+  not-applicable), parameters, execution timestamp, output ref,
+  bilingual limitations + uncertainty, SHA-256 content hash over
+  canonical sorted-key JSON (idempotent identical claims). Missing
+  evidence = cannot_judge, never a verdict; verify proves
+  non-alteration + completeness only. In-memory; demo seed labelled
+  cannot_judge. Format in docs/EVIDENCE.md.
 - `crates/security-gateway` — hashed API keys, token bucket, audit ring.
 - Root binary — axum server only; business logic stays in crates.
 
@@ -46,4 +55,5 @@ Systems/EDR foundation, not certified, no conformance claim without
 official tests) → GeoStream (done v0.6.0: SensorThings vs Connected
 Systems evaluation in docs/GEOSTREAM.md, Thing/Datastream/Observation,
 MIT time-series normalization verified live, not certified) →
-GeoRisk Evidence → Federation.
+GeoRisk Evidence (done v0.7.0: auditable analysis-result format,
+docs/EVIDENCE.md) → Federation.

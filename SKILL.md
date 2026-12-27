@@ -8,7 +8,8 @@ Features collections or the incremental OGC expansion
 (Common/Records/Processes/Tiles/Connected Systems/EDR, not certified),
 working with GeoStream time series/sensors
 (Thing/Datastream/Observation, statistics, CSV, MIT API normalization,
-not certified), or checking gateway audit/rate-limit behaviour.
+not certified), recording/verifying GeoRisk Evidence auditable
+analysis-result records, or checking gateway audit/rate-limit behaviour.
 
 - Health: `GET /healthz`; info: `GET /api/info`
 - Catalog: `GET /api/catalog/sources`,
@@ -68,11 +69,26 @@ not certified), or checking gateway audit/rate-limit behaviour.
   taiwan-air-quality / taiwan-tdx-status / generic (dry-run unless
   datastream_id set). Empty series = cannot_judge, never safe/good,
   never interpolated. See docs/GEOSTREAM.md.
+- GeoRisk Evidence (v0.7.0, `georisk-evidence/1.0`): `GET
+  /api/evidence`, `GET /api/evidence/schema`, `GET
+  /api/evidence/records?status=&q=`, `GET /api/evidence/records/{id}`
+  (public). Writes need `x-api-key`: `POST /api/evidence/records`
+  (201; identical claim idempotent 200), `POST /api/evidence/validate`
+  (dry-run), `POST /api/evidence/verify` (record ⇒
+  verified_complete/cannot_judge/mismatch). A claim binds input
+  dataset ids/versions/integrity refs, algorithm id+version, model
+  id+version or `model_not_applicable: true`, parameters object,
+  `executed_at` RFC 3339 with timezone (naive rejected; omitted =
+  server receipt labelled), output_ref, bilingual limitations,
+  uncertainty. Missing evidence ⇒ status `cannot_judge`, never
+  safe; verify proves non-alteration + completeness only, not
+  correctness. See docs/EVIDENCE.md.
 - Verify: `POST /api/geotrust/verify` with `x-api-key` header and
   `{"manifest": {...}, "data": "..."}`; `verified:false` means mismatch.
 - Audit: `GET /api/gateway/audit` with `x-api-key`.
 - 503 `cannot_judge` = keys not configured; never treat as success/safe.
 - Demo dataset `demo-stations` and demo GeoStream things/datastreams are
   sample data, not official (demo datastreams have zero observations).
-  Catalog, process history, and GeoStream store are in-memory in v0.6.0
-  (restart resets all).
+  Catalog, process history, GeoStream store, and GeoRisk Evidence
+  store are in-memory in v0.7.0 (restart resets all; evidence demo
+  record is cannot_judge, not a real analysis).

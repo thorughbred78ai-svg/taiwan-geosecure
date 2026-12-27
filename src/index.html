@@ -16,8 +16,8 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
 <body>
 <button id="langBtn" onclick="toggleLang()">English</button>
 <h1 data-zh="Taiwan GeoSecure 地理空間資料基礎設施" data-en="Taiwan GeoSecure Geospatial Data Infrastructure"></h1>
-<p data-zh="八個模組：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、GeoStream 時間序列/感測整合（Thing/Datastream/Observation，未認證）、安全閘道（限流／金鑰／稽核）。v0.6.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
-   data-en="Eight modules: GeoTrust data integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS coordinate reference systems, OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), GeoStream time-series/sensor integration (Thing/Datastream/Observation, not certified), and Security Gateway (rate limit / API keys / audit). v0.6.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
+<p data-zh="九個模組：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、GeoStream 時間序列/感測整合（Thing/Datastream/Observation，未認證）、GeoRisk Evidence 可稽核分析結果紀錄、安全閘道（限流／金鑰／稽核）。v0.7.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
+   data-en="Nine modules: GeoTrust data integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS coordinate reference systems, OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), GeoStream time-series/sensor integration (Thing/Datastream/Observation, not certified), GeoRisk Evidence auditable analysis-result records, and Security Gateway (rate limit / API keys / audit). v0.7.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
 <div class="card"><h2>GeoTrust</h2>
 <p data-zh="SHA-256 manifest 與來源追溯 hash chain；驗證失敗絕不假裝通過。" data-en="SHA-256 manifests and provenance hash chains; a failed verification is never reported as passing."></p>
 <code>POST /api/geotrust/verify</code></div>
@@ -50,12 +50,17 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
    data-en="Time-series/sensor integration: Thing/Datastream/Observation model (shared OGC SensorThings and Connected Systems vocabulary, not certified, no conformance claimed), time-range queries, statistics (min/max/mean/count/trend), CSV export, and normalization of local MIT time-series APIs. Empty series and null results are cannot_judge (never safe/good), gaps are never interpolated, demo datastreams carry no observations, and writes require x-api-key (503 cannot_judge when unconfigured)."></p>
 <code>GET /api/stream</code> <code>GET /api/stream/things</code> <code>GET /api/stream/datastreams</code> <code>GET /api/stream/datastreams/{id}/observations</code> <code>GET /api/stream/datastreams/{id}/stats</code> <code>GET /api/stream/datastreams/{id}/observations.csv</code>
 <div id="stream"></div></div>
+<div class="card"><h2>GeoRisk Evidence</h2>
+<p data-zh="標準化可稽核分析結果紀錄：輸入資料集 id/版本/完整性參照（SHA-256／GeoTrust manifest 雜湊）、演算法與模型版本（或明示不適用）、參數、執行時間戳、輸出參照、雙語限制與不確定性；evidence_id 為內容 SHA-256 雜湊。缺證據者標示 cannot_judge（不代表安全/良好）；驗證僅證明未竄改與完整性，不證明結論正確。寫入需 x-api-key，未設回 503 cannot_judge；示範紀錄非真實分析。"
+   data-en="Standardized auditable analysis-result records: input dataset ids/versions/integrity refs (SHA-256 / GeoTrust manifest hash), algorithm and model versions (or explicit not-applicable), parameters, execution timestamp, output ref, bilingual limitations and uncertainty; evidence_id is the SHA-256 content hash. Missing evidence is cannot_judge (never safe/good); verification proves non-alteration and completeness only, not that a conclusion is correct. Writes require x-api-key (503 cannot_judge when unconfigured); the demo record is not a real analysis."></p>
+<code>GET /api/evidence</code> <code>GET /api/evidence/schema</code> <code>GET /api/evidence/records</code> <code>POST /api/evidence/records</code> <code>POST /api/evidence/validate</code> <code>POST /api/evidence/verify</code>
+<div id="evidence"></div></div>
 <div class="card"><h2 data-zh="安全閘道" data-en="Security Gateway"></h2>
 <p data-zh="API 金鑰僅以雜湊儲存、token bucket 限流、稽核紀錄不含金鑰。" data-en="API keys stored only as hashes, token-bucket rate limiting, audit records never contain keys."></p>
 <code>GET /api/gateway/audit</code></div>
 <p><span data-zh="狀態" data-en="Status"></span>: <code id="health">…</code></p>
 <script>
-let lang='zh';let catalogData=null;let processData=null;let crsData=null;let ogcData=null;let streamData=null;
+let lang='zh';let catalogData=null;let processData=null;let crsData=null;let ogcData=null;let streamData=null;let evidenceData=null;
 function renderCatalog(){const el=document.getElementById('catalog');if(!catalogData){el.textContent='…';return;}
 if(!catalogData.length){el.textContent=lang==='zh'?'目前無資料集':'No datasets registered';return;}
 el.innerHTML='';catalogData.forEach(d=>{const row=document.createElement('p');
@@ -66,7 +71,7 @@ row.textContent=title+' · '+(lang==='zh'?'授權':'License')+': '+lic+' · '+(l
 el.appendChild(row);});}
 function apply(){document.querySelectorAll('[data-zh]').forEach(e=>e.textContent=e.dataset[lang]);
 document.getElementById('langBtn').textContent=lang==='zh'?'English':'繁體中文';
-document.documentElement.lang=lang==='zh'?'zh-Hant':'en';renderCatalog();renderProcess();renderCrs();renderOgc();renderStream();}
+document.documentElement.lang=lang==='zh'?'zh-Hant':'en';renderCatalog();renderProcess();renderCrs();renderOgc();renderStream();renderEvidence();}
 function toggleLang(){lang=lang==='zh'?'en':'zh';apply();}
 apply();
 function renderProcess(){const el=document.getElementById('process');if(!processData){el.textContent='…';return;}
@@ -90,6 +95,16 @@ streamData.items.forEach(d=>{const row=document.createElement('p');
 const name=lang==='zh'?d.name_zh:d.name_en;
 row.textContent=d.id+' · '+name+' · '+d.observed_property+' ('+d.unit+') · '+(lang==='zh'?'觀測：':'Observations: ')+d.observation_count+' · '+d.status+(d.demo?(lang==='zh'?'（示範資料）':' (demo data)'):'');
 el.appendChild(row);});}
+function renderEvidence(){const el=document.getElementById('evidence');if(!evidenceData){el.textContent='…';return;}
+el.innerHTML='';const head=document.createElement('p');
+head.textContent=(lang==='zh'?'紀錄：':'Records: ')+evidenceData.records+' · cannot_judge: '+evidenceData.cannot_judge+' · '+(lang==='zh'?'格式：':'Schema: ')+evidenceData.schema;
+el.appendChild(head);
+evidenceData.items.forEach(r=>{const row=document.createElement('p');
+const title=lang==='zh'?r.title_zh:r.title_en;
+row.textContent=title+' · '+r.status+' · '+(lang==='zh'?'演算法':'Algorithm')+': '+r.algorithm.id+' '+r.algorithm.version+' · '+(lang==='zh'?'不確定性':'Uncertainty')+': '+r.uncertainty_level+(r.warnings.length?' · '+(lang==='zh'?'缺漏':'Missing')+': '+r.warnings.join(', '):'')+(r.demo?(lang==='zh'?'（示範資料）':' (demo data)'):'');
+el.appendChild(row);});}
+fetch('/api/evidence').then(r=>r.json()).then(info=>fetch('/api/evidence/records').then(r=>r.json()).then(j=>{evidenceData={records:info.records,cannot_judge:info.cannot_judge_records,schema:info.schema_version,items:j.records};renderEvidence();}))
+.catch(()=>{evidenceData={records:'cannot_judge',cannot_judge:'cannot_judge',schema:'cannot_judge',items:[]};renderEvidence();});
 fetch('/api/stream').then(r=>r.json()).then(info=>fetch('/api/stream/datastreams').then(r=>r.json()).then(j=>{streamData={things:info.things,datastreams:info.datastreams,observations:info.observations,certification:info.certification,items:j.datastreams};renderStream();}))
 .catch(()=>{streamData={things:'cannot_judge',datastreams:'cannot_judge',observations:'cannot_judge',certification:'cannot_judge',items:[]};renderStream();});
 fetch('/ogc/conformance').then(r=>r.json()).then(j=>{ogcData={standards:j.implemented_incremental.map(i=>i.standard.replace('OGC API - ','')),certification:j.certification,processes:4};renderOgc();})

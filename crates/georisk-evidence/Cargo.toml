@@ -1,0 +1,11 @@
+[package]
+name = "georisk-evidence"
+version = "0.7.0"
+edition = "2021"
+description = "GeoRisk Evidence standardized auditable analysis-result records for Taiwan GeoSecure: input dataset ids/versions/integrity refs, algorithm/model versions, parameters, execution timestamp, output ref, bilingual limitations and uncertainty, SHA-256 content hash; missing evidence is cannot_judge, never safe"
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"

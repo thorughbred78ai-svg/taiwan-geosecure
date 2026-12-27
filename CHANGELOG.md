@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.7.0 — 2026-12-27
+- GeoRisk Evidence (`crates/georisk-evidence`, format
+  `georisk-evidence/1.0`): standardized auditable analysis-result
+  records binding input dataset ids/versions/integrity refs
+  (SHA-256 / GeoTrust manifest hash), algorithm id+version, model
+  id+version (or explicit `model_not_applicable`), parameters,
+  execution timestamp (RFC 3339 with timezone; naive rejected,
+  omitted = server receipt time labelled as such), output ref
+  (+SHA-256), bilingual limitations, and uncertainty (level +
+  bilingual description + optional quantitative value), with an
+  optional previous-record chain link. `evidence_id` is the SHA-256
+  content hash over canonical sorted-key JSON (excludes submitter
+  and receipt time), so identical claims are idempotent.
+- API: `GET /api/evidence`, `GET /api/evidence/schema`,
+  `GET /api/evidence/records` (status/q/limit/offset),
+  `GET /api/evidence/records/{id}`, `POST /api/evidence/records`
+  (201, idempotent re-submit 200), `POST /api/evidence/validate`
+  (dry-run), `POST /api/evidence/verify`
+  (verified_complete/cannot_judge/mismatch). Reads public;
+  writes/validate/verify require x-api-key (503 cannot_judge when
+  keys unconfigured, 401 wrong key). Bilingual GeoRisk Evidence UI
+  card.
+- Honest limits: records are auditable claims, not verdicts.
+  Missing integrity refs, model version, output hash, limitations,
+  uncertainty, or caller-supplied execution timestamp ⇒ status
+  cannot_judge with stable warning codes, never safe/good.
+  Verification proves non-alteration after hashing + completeness
+  only; it does not prove inputs exist, outputs are correct, or
+  conclusions are sound. In-memory store (max 1,000 records,
+  canonical record ≤ 64 KiB; restart resets to one labelled demo
+  record, cannot_judge). No external standard/certification claimed.
+  See docs/EVIDENCE.md.
+- Bilingual README/API/SKILL/AGENTS/SBOM/MCP/examples sync;
+  workspace version 0.7.0; Renovate stays disabled.
+
 ## 0.6.0 — 2026-12-27
 - GeoStream (`crates/geostream`): modular time-series / sensor
   integration layer. Evaluation of OGC SensorThings API vs OGC API -

@@ -17,8 +17,8 @@ time-series/sensor integration: Thing/Datastream/Observation model
 adopting the vocabulary shared by OGC SensorThings API and OGC API -
 Connected Systems, time-range queries, statistics, CSV export, and
 normalizers for local MIT time-series APIs; **not certified**, no
-SensorThings/Connected Systems conformance claimed), and **Security Gateway** (hashed API keys, token-bucket rate limiting, audit log).
-v0.6.0 compiles, tests, verifies data integrity, serves a basic OGC API plus
+SensorThings/Connected Systems conformance claimed), **GeoRisk Evidence** (standardized auditable analysis-result records: input dataset ids/versions/integrity refs, algorithm/model versions, parameters, execution timestamp, output ref, bilingual limitations and uncertainty, SHA-256 content hash; missing evidence is `cannot_judge`, never a safety verdict), and **Security Gateway** (hashed API keys, token-bucket rate limiting, audit log).
+v0.7.0 compiles, tests, verifies data integrity, serves a basic OGC API plus
 incremental Records/Processes/Tiles/Connected Systems/EDR foundation
 endpoints, a
 dataset catalog, and spatial processing, and passes basic security checks (cargo audit, secret
@@ -47,6 +47,9 @@ curl 'localhost:8937/ogc/edr/collections/demo-stations/position?coords=POINT(121
 curl localhost:8937/api/stream
 curl localhost:8937/api/stream/datastreams
 curl localhost:8937/api/stream/datastreams/demo-rainfall/stats
+curl localhost:8937/api/evidence
+curl localhost:8937/api/evidence/schema
+curl localhost:8937/api/evidence/records
 ```
 
 API keys (never commit): copy `.env.example` to a mode-600 env file and set
@@ -71,8 +74,8 @@ is not substituted with zone 121. Transform accuracy is ~1 m class
 area of use), not for cadastral/cm surveying — see `docs/CRS.md`. Demo catalog/collection data
 is sample data, not official agency data; unknown positions stay
 `geometry: null`, and unknown license/spatial/temporal metadata is reported
-as `cannot_judge`, never guessed. The catalog, processing history, and GeoStream store are in-memory in
-v0.6.0: restarting resets them to the seeded demo data (persistence is
+as `cannot_judge`, never guessed. The catalog, processing history, GeoStream store, and GeoRisk Evidence store are in-memory in
+v0.7.0: restarting resets them to the seeded demo data (persistence is
 a later stage). GeoStream writes (`POST /api/stream/*`, including
 `/api/stream/normalize`) require `x-api-key` (503 cannot_judge when
 unconfigured); reads are public. Empty series and null results are
@@ -91,7 +94,14 @@ stations are labelled demo data with no live observations. None of the
 expansion standards is certified — see `docs/OGC.md`, including the
 2026-12-27 interoperability check against taiwan-water-hub (16
 collections), taiwan-gis-ai (114), and taoyuan-impact (9), all serving
-compatible GeoJSON FeatureCollection items.
+compatible GeoJSON FeatureCollection items. GeoRisk Evidence writes
+(`POST /api/evidence/records|validate|verify`) require `x-api-key`
+(503 cannot_judge when unconfigured); reads are public. A record
+missing integrity refs, a model version, an output hash, limitations,
+uncertainty, or a caller-supplied execution timestamp is stored as
+`cannot_judge` — verification proves non-alteration and completeness
+only, never that a conclusion is correct or safe. See
+`docs/EVIDENCE.md`.
 
 ## Architecture
 
@@ -104,10 +114,11 @@ compatible GeoJSON FeatureCollection items.
 | `crates/ogc-features` | OGC collections/features/bbox/pagination types |
 | `crates/ogc-expansion` | Incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation (not certified) |
 | `crates/geostream` | Thing/Datastream/Observation time-series/sensor integration, statistics, CSV, MIT API normalizers (not certified) |
+| `crates/georisk-evidence` | Standardized auditable analysis-result records (input ids/versions/integrity refs, algorithm/model versions, parameters, execution timestamp, output ref, limitations, uncertainty, content hash) |
 | `crates/security-gateway` | Hashed keys, rate limiter, audit ring |
 | root binary | axum server, mimalloc, systemd socket activation, idle exit |
 
-Next modules (one at a time): GeoRisk Evidence, Federation.
+Next modules (one at a time): Federation.
 See `AGENTS.md`.
 
 ---
@@ -127,8 +138,8 @@ Common/Records/Processes/Tiles/Connected Systems/EDR 基礎端點，僅本機
 時間序列/感測整合：Thing/Datastream/Observation 模型，採用 OGC
 SensorThings API 與 OGC API - Connected Systems 共通詞彙，時間範圍
 查詢、統計、CSV 匯出、本機 MIT 時間序列正規化器；**未認證**，不宣稱
-SensorThings/Connected Systems 符合性）、**安全閘道**（金鑰雜湊
-儲存、token bucket 限流、稽核紀錄）。v0.6.0 可編譯、可測試、可驗證資料
+SensorThings/Connected Systems 符合性）、**GeoRisk Evidence**（標準化可稽核分析結果紀錄：輸入資料集 id/版本/完整性參照、演算法/模型版本、參數、執行時間戳、輸出參照、雙語限制與不確定性、SHA-256 內容雜湊；缺證據標示 cannot_judge，絕非安全判定）、**安全閘道**（金鑰雜湊
+儲存、token bucket 限流、稽核紀錄）。v0.7.0 可編譯、可測試、可驗證資料
 完整性、提供基本 OGC API 與增量 Records/Processes/Tiles/Connected
 Systems/EDR 基礎端點、資料目錄與空間分析、通過基本資安檢查（cargo audit、
 secret scan、cosign 簽章 Release）。創作者 HHHuang，MIT。
@@ -149,7 +160,7 @@ TWD97/WGS84）或未知 CRS 回 `400 cannot_judge` 絕不臆測，EPSG:3825
 （zone 119）不以 zone 121 代替。轉換精度約 1 m 等級（EPSG:3830
 零位移基準轉換；投影級數於適用範圍內 <1 mm），不適用地籍／公分級
 測量，詳見 `docs/CRS.md`。
-v0.6.0 目錄、處理歷史與 GeoStream 儲存為記憶體內儲存，重啟後回復
+v0.7.0 目錄、處理歷史、GeoStream 與 GeoRisk Evidence 儲存為記憶體內儲存，重啟後回復
 示範資料（持久化為後續階段）。GeoStream 寫入（POST /api/stream/*，
 含 /api/stream/normalize）需 x-api-key（未設回 503 cannot_judge），
 讀取公開。空歷線與 null 測值標示 cannot_judge（不代表安全/良好，
@@ -164,10 +175,15 @@ docs/GEOSTREAM.md 與 examples/verify_mit_timeseries.py。Records 為 GeoCatalog
 示範資料，無即時觀測值。擴充標準皆未認證，詳見 docs/OGC.md（含
 2026-12-27 與 taiwan-water-hub 16、taiwan-gis-ai 114、taoyuan-impact 9
 個 collections 的互通驗證，items 皆為相容 GeoJSON FeatureCollection）。
-不宣稱未通過官方測試的 OGC 符合性。無法判讀不代表安全。
+不宣稱未通過官方測試的 OGC 符合性。無法判讀不代表安全。GeoRisk
+Evidence 寫入（POST /api/evidence/records|validate|verify）需
+x-api-key（未設回 503 cannot_judge），讀取公開；缺完整性參照、模型
+版本、輸出雜湊、限制、不確定性或呼叫端執行時間戳的紀錄以
+cannot_judge 儲存——驗證僅證明未竄改與完整性，不證明結論正確或
+安全。詳見 docs/EVIDENCE.md。
 
 ## 資安與信任
 
 SECURITY.md、docs/BUILD.md、docs/PRIVACY.md、docs/SBOM.md、docs/AUDIT.md、
-docs/CRS.md、docs/OGC.md、docs/GEOSTREAM.md；Release 附 SHA256SUMS 與 cosign bundle（以 repo 內
+docs/CRS.md、docs/OGC.md、docs/GEOSTREAM.md、docs/EVIDENCE.md；Release 附 SHA256SUMS 與 cosign bundle（以 repo 內
 cosign.pub 驗證）。Renovate 停用、Dependabot 啟用。
