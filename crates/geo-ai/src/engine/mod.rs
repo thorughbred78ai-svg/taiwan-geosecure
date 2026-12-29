@@ -8,6 +8,7 @@ pub mod detection;
 pub mod evidence;
 pub mod hybrid;
 pub mod registry;
+pub mod review_confidence;
 pub mod review_validation;
 pub mod router;
 pub mod rules;
@@ -32,3 +33,14 @@ pub use ai_review_audit::{
     audit_ai_review_jsonl, validate_ai_review_evidence, AIReviewAuditIssue, AIReviewAuditReport,
     AIReviewEvidenceValidationError,
 };
+
+pub mod review_job;
+
+pub use review_job::{ReviewJob, ReviewJobId, ReviewJobStatus};
+
+pub mod review_queue;
+
+pub use review_queue::{ReviewQueue, ReviewQueueError};
+
+pub mod review_worker;
+pub use review_worker::{ReviewWorker, ReviewWorkerError};

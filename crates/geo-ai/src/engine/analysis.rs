@@ -110,8 +110,16 @@ pub fn build_analysis_report(
         .collect::<Vec<_>>();
 
     // 使用原始結果檢查異常，避免錯置領域被靜默忽略
-    let requires_ai_review =
-        should_request_ai_review(&candidates, &results) || accepted_results.len() != results.len();
+    let has_duplicate_domain_results =
+        accepted_results.iter().enumerate().any(|(index, result)| {
+            accepted_results[..index]
+                .iter()
+                .any(|previous| previous.domain == result.domain)
+        });
+
+    let requires_ai_review = should_request_ai_review(&candidates, &results)
+        || accepted_results.len() != results.len()
+        || has_duplicate_domain_results;
 
     let coverage = calculate_domain_coverage(&candidates, &accepted_results);
 
@@ -203,6 +211,38 @@ mod tests {
         assert_eq!(report.coverage.classified_count, 0);
         assert_eq!(report.coverage.unclassified_domains, vec![DomainId::Flood]);
         assert_eq!(report.coverage.coverage_percent, Some(0.0));
+    }
+
+    #[test]
+    fn duplicate_domain_results_require_review_without_lowering_risk() {
+        let report = build_analysis_report(
+            vec![candidate(DomainId::Flood)],
+            vec![result(DomainId::Flood, 0.9), {
+                let mut item = result(DomainId::Flood, 0.8);
+                item.risk_level = RiskLevel::Critical;
+                item
+            }],
+        );
+
+        assert!(report.requires_ai_review);
+        assert_eq!(report.coverage.classified_count, 1);
+        assert!(matches!(
+            report.risk_decision.overall_risk,
+            RiskLevel::Critical
+        ));
+        assert!(report.risk_decision.requires_priority_response);
+    }
+
+    #[test]
+    fn duplicate_high_confidence_results_still_require_review() {
+        let report = build_analysis_report(
+            vec![candidate(DomainId::Flood)],
+            vec![result(DomainId::Flood, 0.95), result(DomainId::Flood, 0.90)],
+        );
+
+        assert!(report.requires_ai_review);
+        assert_eq!(report.coverage.classified_count, 1);
+        assert_eq!(report.risk_decision.classified_count, 2);
     }
 
     #[test]

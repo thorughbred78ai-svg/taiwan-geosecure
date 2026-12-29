@@ -2,6 +2,7 @@ use crate::adapters::{GeoRiskAdapter, GeoRiskAdapterError};
 use crate::engine::analysis::AnalysisReport;
 use crate::engine::core::GeoAIEngine;
 use crate::engine::registry::RegistryError;
+use crate::engine::review_confidence::{assess_local_review, LocalReviewSignal};
 use crate::engine::review_validation::validate_review;
 use crate::engine::router::{ReviewRoute, ReviewRouter};
 use crate::models::GeoAIRequest;
@@ -61,7 +62,7 @@ pub struct AIReview {
 }
 
 /// AI 複核稽核紀錄
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AIReviewEvidence {
     pub schema_version: String,
     /// 原始事件識別碼；舊紀錄或無可靠識別碼時允許 None。
@@ -136,15 +137,37 @@ impl AIReview {
 }
 
 impl AIReviewEvidence {
-    /// 將一筆 AI 複核紀錄追加寫入 JSONL
+    /// 將一筆 AI 複核紀錄追加寫入 JSONL。
+    /// 保留原本行為，不執行 review_id 去重。
     pub fn append_jsonl(
         &self,
         path: impl AsRef<std::path::Path>,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        use fs2::FileExt;
-        use std::io::Write;
+        self.append_jsonl_internal(path.as_ref(), false)?;
+        Ok(())
+    }
 
-        let path = path.as_ref();
+    /// 冪等追加 AI 複核紀錄。
+    ///
+    /// 在同一把排他鎖內檢查 review_id：
+    /// 已存在則不重複追加，回傳 false；
+    /// 不存在則追加並同步至磁碟，回傳 true。
+    ///
+    /// 沒有有效 review_id 的紀錄不執行去重。
+    pub fn append_jsonl_idempotent(
+        &self,
+        path: impl AsRef<std::path::Path>,
+    ) -> Result<bool, Box<dyn std::error::Error>> {
+        self.append_jsonl_internal(path.as_ref(), true)
+    }
+
+    fn append_jsonl_internal(
+        &self,
+        path: &std::path::Path,
+        deduplicate: bool,
+    ) -> Result<bool, Box<dyn std::error::Error>> {
+        use fs2::FileExt;
+        use std::io::{BufRead, BufReader, Write};
 
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
@@ -156,7 +179,6 @@ impl AIReviewEvidence {
         let mut line = serde_json::to_vec(self)?;
         line.push(b'\n');
 
-        // 與 EvidenceStore 使用相同的 .lock 命名規則。
         let mut lock_name = path.as_os_str().to_os_string();
         lock_name.push(".lock");
         let lock_path = std::path::PathBuf::from(lock_name);
@@ -170,6 +192,37 @@ impl AIReviewEvidence {
 
         FileExt::lock_exclusive(&lock)?;
 
+        // 檢查與追加都在同一把排他鎖內。
+        if deduplicate {
+            if let Some(review_id) = self.review_id.as_deref().filter(|id| !id.trim().is_empty()) {
+                if path.exists() {
+                    let file = std::fs::File::open(path)?;
+                    let reader = BufReader::new(file);
+
+                    for existing_line in reader.lines() {
+                        let existing_line = existing_line?;
+
+                        let Ok(existing) = serde_json::from_str::<AIReviewEvidence>(&existing_line)
+                        else {
+                            continue;
+                        };
+
+                        if existing.review_id.as_deref() == Some(review_id) {
+                            if existing == *self {
+                                return Ok(false);
+                            }
+
+                            return Err(format!(
+                                "review_id conflict: {} already exists with different evidence",
+                                review_id
+                            )
+                            .into());
+                        }
+                    }
+                }
+            }
+        }
+
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -179,8 +232,7 @@ impl AIReviewEvidence {
         file.flush()?;
         file.sync_all()?;
 
-        // lock 在離開函式時自動釋放。
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -444,18 +496,17 @@ impl HybridEngine {
 /// 簡單不確定性偵測.
 /// 這是第一版字詞規則，不代表完整語意信心評估。
 fn is_uncertain(text: &str) -> bool {
-    let keywords = [
-        "無法確認",
-        "無法判斷",
-        "資訊不足",
-        "不確定",
-        "尚不清楚",
-        "需要更多資料",
-        "可能",
-        "不排除",
-    ];
+    let validation = validate_review(text);
 
-    keywords.iter().any(|keyword| text.contains(keyword))
+    if !validation.accepted {
+        return false;
+    }
+
+    let Some(normalized) = validation.normalized else {
+        return false;
+    };
+
+    !matches!(assess_local_review(&normalized), LocalReviewSignal::Clear)
 }
 
 fn build_review_prompt(request: &GeoAIRequest, report: &AnalysisReport) -> (String, String) {
@@ -591,13 +642,16 @@ mod tests {
             })
             .collect();
 
-        let results = vec![DomainRuleResult {
-            domain: domains[0],
-            risk_level: risk,
-            classification: "測試分類".to_string(),
-            reasoning: "測試理由".to_string(),
-            confidence,
-        }];
+        let results = domains
+            .iter()
+            .map(|domain| DomainRuleResult {
+                domain: *domain,
+                risk_level: risk.clone(),
+                classification: "測試分類".to_string(),
+                reasoning: "測試理由".to_string(),
+                confidence,
+            })
+            .collect();
 
         HybridAnalysis {
             rust_report: build_analysis_report(candidates, results),
@@ -760,7 +814,7 @@ mod tests {
 
         let engine = make_engine(local_calls.clone(), groq_calls.clone());
 
-        let analysis = make_analysis(
+        let mut analysis = make_analysis(
             RiskLevel::Medium,
             vec![
                 DomainId::Flood,
@@ -770,6 +824,9 @@ mod tests {
             ],
             0.8,
         );
+
+        // 測試明確要求 AI 複核，驗證完整覆蓋的複雜事件會直達 Groq
+        analysis.rust_report.requires_ai_review = true;
 
         let review = engine.review(&make_request(), &analysis).await;
 
@@ -1048,6 +1105,170 @@ mod jsonl_concurrency_tests {
         let mut lock_path = path.as_ref().as_os_str().to_os_string();
         lock_path.push(".lock");
         let _ = fs::remove_file(std::path::PathBuf::from(lock_path));
+    }
+}
+
+#[cfg(test)]
+mod jsonl_idempotency_tests {
+    use super::*;
+    use std::fs;
+    use std::sync::Arc;
+    use std::thread;
+
+    fn test_path() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("geo-ai-idempotency-{}.jsonl", uuid::Uuid::new_v4()))
+    }
+
+    fn sample_evidence(review_id: Option<&str>) -> AIReviewEvidence {
+        AIReviewEvidence {
+            schema_version: "1.0.0".into(),
+            event_id: Some("idempotency-test-event".into()),
+            review_id: review_id.map(str::to_string),
+            event_type: "flood".into(),
+            rust_risk: "High".into(),
+            candidate_domains: vec!["flood".into()],
+            ai_provider: "LocalQwen".into(),
+            model: "test-model".into(),
+            escalated: false,
+            escalation_reason: None,
+            ai_review: Some("測試複核完成。".into()),
+            error: None,
+            review_status: AIReviewStatus::Completed,
+            timestamp_unix: 1_800_000_000,
+        }
+    }
+
+    fn cleanup(path: &std::path::Path) {
+        let _ = fs::remove_file(path);
+
+        let mut lock_path = path.as_os_str().to_os_string();
+        lock_path.push(".lock");
+        let _ = fs::remove_file(std::path::PathBuf::from(lock_path));
+    }
+
+    #[test]
+    fn skips_duplicate_review_id() {
+        let path = test_path();
+        let evidence = sample_evidence(Some("review-duplicate-001"));
+
+        assert!(evidence.append_jsonl_idempotent(&path).unwrap());
+        assert!(!evidence.append_jsonl_idempotent(&path).unwrap());
+
+        let content = fs::read_to_string(&path).unwrap();
+        assert_eq!(content.lines().count(), 1);
+
+        cleanup(&path);
+    }
+
+    #[test]
+    fn rejects_same_review_id_with_different_evidence() {
+        let path = test_path();
+
+        let first = sample_evidence(Some("review-conflict-001"));
+        assert!(first.append_jsonl_idempotent(&path).unwrap());
+
+        let mut conflicting = first.clone();
+        conflicting.ai_review = Some("不同的複核內容".to_string());
+
+        let result = conflicting.append_jsonl_idempotent(&path);
+
+        assert!(result.is_err());
+
+        let content = fs::read_to_string(&path).unwrap();
+        assert_eq!(content.lines().count(), 1);
+
+        let stored: AIReviewEvidence =
+            serde_json::from_str(content.lines().next().unwrap()).unwrap();
+
+        assert_eq!(stored, first);
+
+        cleanup(&path);
+    }
+
+    #[test]
+    fn allows_different_review_ids() {
+        let path = test_path();
+
+        let first = sample_evidence(Some("review-distinct-001"));
+        let second = sample_evidence(Some("review-distinct-002"));
+
+        assert!(first.append_jsonl_idempotent(&path).unwrap());
+        assert!(second.append_jsonl_idempotent(&path).unwrap());
+
+        let content = fs::read_to_string(&path).unwrap();
+        assert_eq!(content.lines().count(), 2);
+
+        let audit = crate::engine::ai_review_audit::audit_ai_review_jsonl(&path).unwrap();
+
+        assert_eq!(audit.valid_records, 2);
+        assert_eq!(audit.duplicate_review_ids, 0);
+        assert!(audit.is_clean());
+
+        cleanup(&path);
+    }
+
+    #[test]
+    fn accepts_legacy_record_without_review_id() {
+        let path = test_path();
+
+        let legacy = sample_evidence(None);
+        let mut legacy_value = serde_json::to_value(&legacy).unwrap();
+        legacy_value.as_object_mut().unwrap().remove("review_id");
+
+        fs::write(
+            &path,
+            format!("{}\n", serde_json::to_string(&legacy_value).unwrap()),
+        )
+        .unwrap();
+
+        let new_evidence = sample_evidence(Some("review-after-legacy-001"));
+
+        assert!(new_evidence.append_jsonl_idempotent(&path).unwrap());
+
+        let content = fs::read_to_string(&path).unwrap();
+        assert_eq!(content.lines().count(), 2);
+
+        let audit = crate::engine::ai_review_audit::audit_ai_review_jsonl(&path).unwrap();
+
+        assert_eq!(audit.valid_records, 2);
+        assert_eq!(audit.duplicate_review_ids, 0);
+        assert!(audit.is_clean());
+
+        cleanup(&path);
+    }
+
+    #[test]
+    fn concurrent_same_review_id_is_written_once() {
+        let path = Arc::new(test_path());
+        let mut handles = Vec::new();
+
+        for _ in 0..10 {
+            let path = Arc::clone(&path);
+
+            handles.push(thread::spawn(move || {
+                let evidence = sample_evidence(Some("review-concurrent-001"));
+                evidence.append_jsonl_idempotent(path.as_ref()).unwrap()
+            }));
+        }
+
+        let results: Vec<bool> = handles
+            .into_iter()
+            .map(|handle| handle.join().expect("執行緒發生 panic"))
+            .collect();
+
+        assert_eq!(results.iter().filter(|&&written| written).count(), 1);
+        assert_eq!(results.iter().filter(|&&written| !written).count(), 9);
+
+        let content = fs::read_to_string(path.as_ref()).unwrap();
+        assert_eq!(content.lines().count(), 1);
+
+        let audit = crate::engine::ai_review_audit::audit_ai_review_jsonl(path.as_ref()).unwrap();
+
+        assert_eq!(audit.valid_records, 1);
+        assert_eq!(audit.duplicate_review_ids, 0);
+        assert!(audit.is_clean());
+
+        cleanup(path.as_ref());
     }
 }
 
