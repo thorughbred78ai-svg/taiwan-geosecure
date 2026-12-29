@@ -9,8 +9,8 @@ keywords = ["gis", "ogc", "geospatial", "taiwan", "security"]
 categories = ["web-programming::http-server"]
 
 [workspace]
-members = ["crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/ogc-expansion", "crates/security-gateway", "crates/geostream", "crates/georisk-evidence", "crates/geoedr"]
-default-members = [".", "crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/ogc-expansion", "crates/security-gateway", "crates/geostream", "crates/georisk-evidence", "crates/geoedr"]
+members = ["crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/ogc-expansion", "crates/security-gateway", "crates/geostream", "crates/georisk-evidence", "crates/geoedr", "crates/geo-ai"]
+default-members = [".", "crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/ogc-expansion", "crates/security-gateway", "crates/geostream", "crates/georisk-evidence", "crates/geoedr", "crates/geo-ai"]
 
 [features]
 default = ["mimalloc"]
