@@ -63,9 +63,11 @@ use ogc_features::{feature_collection_json, query_features, Bbox, Collection, Fe
 use security_gateway::{ApiKeys, AuditLog, RateLimiter, DEFAULT_AUDIT_CAPACITY};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod ai_status;
 mod pmtiles;
 mod telemetry;
 
@@ -89,6 +91,9 @@ struct AppState {
     /// Operator-set snapshot path (GEOSEcure_FEDERATION_SNAPSHOT);
     /// None = in-memory only, reported honestly in /api/federation.
     federation_snapshot_path: Option<String>,
+    /// Local-AI feature gate (start/stop buttons); does not control
+    /// the shared Ollama daemon. Default on; AI_ENABLED=0 starts off.
+    ai_enabled: AtomicBool,
 }
 
 type Shared = Arc<AppState>;
@@ -165,6 +170,22 @@ async fn healthz(State(st): State<Shared>) -> Json<Value> {
         "gateway_keys_configured": st.keys.is_configured(),
         "audit_entries": st.audit.len(),
     }))
+}
+
+
+// ---- Local AI status card: start/stop gate + load-adaptive params ----
+async fn ai_status_h(State(st): State<Shared>) -> Json<Value> {
+    Json(ai_status::status_json(st.ai_enabled.load(Ordering::Relaxed)))
+}
+
+async fn ai_start_h(State(st): State<Shared>) -> Json<Value> {
+    st.ai_enabled.store(true, Ordering::Relaxed);
+    Json(ai_status::status_json(true))
+}
+
+async fn ai_stop_h(State(st): State<Shared>) -> Json<Value> {
+    st.ai_enabled.store(false, Ordering::Relaxed);
+    Json(ai_status::status_json(false))
 }
 
 async fn api_info(State(st): State<Shared>) -> Json<Value> {
@@ -2684,6 +2705,9 @@ fn router(state: Shared) -> Router {
         .route("/", get(index))
         .route("/healthz", get(healthz))
         .route("/api/health", get(healthz))
+        .route("/api/ai/status", get(ai_status_h))
+        .route("/api/ai/start", post(ai_start_h))
+        .route("/api/ai/stop", post(ai_stop_h))
         .route("/api/info", get(api_info))
         .route("/ogc", get(ogc_landing))
         .route("/ogc/conformance", get(ogc_conformance))
@@ -2931,6 +2955,9 @@ async fn main() {
             .ok()
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty()),
+        ai_enabled: AtomicBool::new(
+            std::env::var("AI_ENABLED").map(|v| v.trim() != "0").unwrap_or(true),
+        ),
     });
     let app = router(state.clone());
     let listener = match socket_activated_listener() {
@@ -2990,6 +3017,7 @@ mod tests {
             evidence: Mutex::new(georisk_evidence::demo_store()),
             federation: Mutex::new(geofederation::FederationRegistry::new()),
             federation_snapshot_path: None,
+            ai_enabled: AtomicBool::new(true),
         })
     }
 

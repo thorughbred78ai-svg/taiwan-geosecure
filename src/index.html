@@ -174,6 +174,43 @@ fetch('/healthz').then(r=>r.json()).then(j=>document.getElementById('health').te
 .catch(()=>document.getElementById('health').textContent='cannot_judge');
 </script>
 
+
+<!-- AI status card (next-stage batch): local model gate + load-adaptive params -->
+<section id="ai-card" class="card" aria-label="Local AI status">
+<h2 data-zh="本機 AI 狀態" data-en="Local AI Status">本機 AI 狀態</h2>
+<p data-zh="本機 Ollama 小模型優先、信心低才升級雲端、機密永不外送。啟動／停止僅切換本服務 AI 功能閘門，不啟停共用 Ollama，避免系統過載與雲端額度消耗；系統自動偵測負載調整模型、並行數與 timeout，負載過高時延後推論且不升級雲端。cannot_judge 不代表安全，AI 輸出需專家最終判斷。"
+   data-en="Local Ollama small model first; cloud escalation only on low confidence; confidential data never leaves. Start/stop toggles this service's AI gate only (shared Ollama untouched), avoiding overload and cloud-quota burn. Load is auto-detected to adapt model, concurrency and timeout; when overloaded, inference is deferred with no cloud escalation. cannot_judge never means safe; AI output needs expert final judgement.">本機 Ollama 小模型優先、信心低才升級雲端、機密永不外送。啟動／停止僅切換本服務 AI 功能閘門，不啟停共用 Ollama，避免系統過載與雲端額度消耗；系統自動偵測負載調整模型、並行數與 timeout，負載過高時延後推論且不升級雲端。cannot_judge 不代表安全，AI 輸出需專家最終判斷。</p>
+<p><button id="aiStart" type="button">▶ 啟動 AI / Start</button>
+<button id="aiStop" type="button">■ 停止 AI / Stop</button>
+<button id="aiRefresh" type="button">↻ 重新整理 / Refresh</button></p>
+<pre id="aiStatus" style="white-space:pre-wrap;font-size:13px">…</pre>
+<p><code>GET /api/ai/status</code> <code>POST /api/ai/start</code> <code>POST /api/ai/stop</code></p>
+</section>
+<script>
+(function(){
+var el=document.getElementById('aiStatus');
+function show(j){
+  var p=j.auto_params||{}, l=j.load||{};
+  el.textContent=
+    'AI: '+(j.ai_enabled?'啟動 enabled':'停止 stopped')+' · 狀態 state: '+j.effective_state+
+    '\nOllama: '+(j.ollama_reachable?'可連線 reachable (TCP 探測，未載入模型)':'無法連線 cannot_judge')+
+    '\n系統負載 load: '+(l.status==='measured'?('load1='+l.load1+' / '+l.cpus+' CPU（比率 '+l.load_ratio+'），可用記憶體比率 '+l.mem_available_ratio):'cannot_judge')+
+    ' · 等級 tier: '+j.load_tier+
+    '\n自動參數 auto: 模型 model='+p.model+'，並行 concurrency='+p.max_concurrency+
+    '，timeout='+p.timeout_secs+'s，雲端升級 cloud='+(p.cloud_escalation_allowed?'允許 allowed（信心<'+p.confidence_threshold+'）':'關閉 off')+
+    '\n'+(j.quota_note_zh||'');
+}
+function load(){fetch('/api/ai/status').then(function(r){return r.json();}).then(show)
+  .catch(function(){el.textContent='cannot_judge';});}
+function act(path){fetch(path,{method:'POST'}).then(function(r){return r.json();}).then(show)
+  .catch(function(){el.textContent='cannot_judge';});}
+document.getElementById('aiStart').addEventListener('click',function(){act('/api/ai/start');});
+document.getElementById('aiStop').addEventListener('click',function(){act('/api/ai/stop');});
+document.getElementById('aiRefresh').addEventListener('click',load);
+load(); setInterval(load,15000);
+})();
+</script>
+
 <!-- i18n6 + PMTiles card (batch1 2026-12-31): six-language switcher
      zh-TW/en/ja/ko/fr/de, main copy only, partial labelled honestly. -->
 <section id="pmtiles-card" style="margin:16px;padding:14px;border:1px solid #8884;border-radius:10px">

@@ -145,3 +145,23 @@ refill 1/s.
   Français / Deutsch (`?lang=ja|ko|fr|de`, persisted in localStorage).
   Partial translation: homepage main copy only; untranslated content stays
   in Traditional Chinese / English and is labelled as such in the UI.
+
+
+## Local AI status / 本機 AI 狀態
+
+- `GET /api/ai/status` — AI feature gate state, Ollama TCP reachability
+  (probe only, no model load / inference / cloud quota), measured system
+  load (`/proc/loadavg`, `/proc/meminfo`; unreadable = `cannot_judge`,
+  never idle/safe), load tier (`normal`/`busy`/`overloaded`) and
+  auto-adapted parameters: model (`qwen3.5:2b` / `qwen3.5:0.8b` /
+  deferred), max concurrency, timeout, cloud-escalation allowance
+  (confidence threshold 0.80; confidential data never escalates).
+- `POST /api/ai/start` / `POST /api/ai/stop` — toggle this service's AI
+  feature gate only; the shared Ollama daemon is NOT started/stopped, so
+  other local services are unaffected. Overloaded tier defers local
+  inference and keeps cloud escalation off (quota protection).
+  `AI_ENABLED=0` starts with the gate off. Service binds loopback by
+  default; do not expose these endpoints on a non-loopback bind without
+  the Security Gateway in front.
+- 啟動／停止僅切換本服務 AI 閘門；負載過高延後推論且不升級雲端。
+  cannot_judge 不代表安全，AI 輸出需專家最終判斷。
