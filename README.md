@@ -246,3 +246,28 @@ STAC 1.0 目錄/集合/搜尋、MVT 2.1 向量圖磚、GeoParquet 1.1 匯出與
 
 詳見 [docs/MODULES.md](docs/MODULES.md) 與 GeoCatalog `GET /api/catalog/datasets?q=<模組id>`。
 <!-- MODULES:END -->
+
+---
+
+## Offline behaviour / 離線行為
+
+- 繁體中文：本機登錄、UI 與本機 API 可離線使用；外部聯邦/上游查詢與選用的雲端 AI（需金鑰）需連網，斷網時該等結果應視為無法判讀（cannot_judge），不得以本機登錄資料替代即時外部狀態。
+- English: The local registry, UI and local APIs work offline; external federation/upstream queries and the optional cloud AI (key required) need connectivity, and offline those results are cannot_judge — local registry data must not stand in for live external state.
+
+## PMTiles + six-language UI (batch1, 2026-12-31)
+
+- `GET /pmtiles/{collection}.pmtiles?max_zoom=10` — single-file PMTiles v3
+  archive (MVT, uncompressed, generated on demand, deduplicated contents).
+  Example: `curl -o out.pmtiles http://127.0.0.1:8937/pmtiles/demo-stations.pmtiles`
+- `GET /api/pmtiles` — endpoint documentation and collection list (JSON).
+- Single-range requests are supported (206), so pmtiles.js / MapLibre GL
+  protocol handlers can stream the archive.
+- Limitations (cannot_judge): features without geometry are excluded and
+  never guessed; a collection with no geometry, `max_zoom` outside 0–14, or
+  a tile count over the 8192 cap returns `cannot_judge` JSON — never an
+  empty archive, and never "safe". Geometry is not clipped/simplified
+  beyond the existing MVT encoder. Self-tested locally only, not certified.
+- Homepage language switcher: 繁體中文 / English / 日本語 / 한국어 /
+  Français / Deutsch (`?lang=ja|ko|fr|de`, persisted in localStorage).
+  Partial translation: homepage main copy only; untranslated content stays
+  in Traditional Chinese / English and is labelled as such in the UI.
