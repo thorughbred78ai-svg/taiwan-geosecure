@@ -63,6 +63,36 @@ button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
 <code>GET /ogc/edr/collections/geostream-observations/cube?bbox=121,24,122,26</code>
 <code>GET /ogc/edr/collections/geostream-observations/trajectory?coords=LINESTRING(121.3%2024.99,121.56%2025.03)&amp;within=5000</code>
 <div id="edr"></div></div>
+
+<style>
+.geo-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:12px 0}
+.geo-card{border:1px solid #d0d7de;border-radius:12px;padding:14px 16px;background:#fff;box-shadow:0 1px 2px rgba(31,35,40,.04);transition:border-color .15s,box-shadow .15s}
+.geo-card:hover{border-color:#0969da;box-shadow:0 4px 12px rgba(31,35,40,.08)}
+.geo-card h3{margin:0 0 6px;font-size:15px;letter-spacing:-.01em}
+.geo-card p{margin:0 0 10px;font-size:13px;color:#59636e;line-height:1.55}
+.geo-badge{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;background:#ddf4ff;color:#0969da;margin-bottom:8px}
+.geo-links{display:flex;flex-wrap:wrap;gap:6px}
+.geo-links a{font-size:12.5px;font-weight:500;color:#0969da;text-decoration:none;border:1px solid #d0d7de;border-radius:6px;padding:3px 10px;background:#f6f8fa}
+.geo-links a:hover{background:#eff6ff;border-color:#0969da}
+@media(prefers-color-scheme:dark){.geo-card{background:#161b22;border-color:#30363d}.geo-card p{color:#9198a1}.geo-links a{background:#21262d;border-color:#30363d;color:#4493f8}.geo-badge{background:#0c2d6b;color:#79b8ff}}
+</style>
+
+<section aria-label="Geo formats">
+<div class="geo-cards">
+<div class="geo-card"><span class="geo-badge">STAC 1.0</span>
+<h3 data-zh="STAC 目錄" data-en="STAC Catalog"></h3>
+<p data-zh="以 STAC 1.0 目錄／collection／search 查詢資料集；僅本機自測，未經官方認證，未知值標示 cannot_judge（不代表安全）。" data-en="Browse datasets via STAC 1.0 catalog / collections / search. Self-tested locally only, not officially certified; unknown values are cannot_judge (never safe)."></p>
+<div class="geo-links"><a href="/stac" target="_blank" rel="noopener">/stac</a><a href="/stac/collections" target="_blank" rel="noopener">Collections</a><a href="/stac/search?limit=5" target="_blank" rel="noopener">Search</a></div></div>
+<div class="geo-card"><span class="geo-badge">GeoParquet 1.1</span>
+<h3 data-zh="GeoParquet 匯出" data-en="GeoParquet Export"></h3>
+<p data-zh="將 collection 匯出為 GeoParquet（WKB 幾何）供分析工具使用；無幾何者排除並計數，不臆測座標。範例：示範站點（範例資料，非官方）。" data-en="Export a collection as GeoParquet (WKB geometry) for analysis tools; features without geometry are excluded and counted, coordinates never guessed. Example: demo stations (sample data, not official)."></p>
+<div class="geo-links"><a href="/ogc/collections/demo-stations/items.parquet">items.parquet</a><a href="/ogc/collections" target="_blank" rel="noopener">Collections</a></div></div>
+<div class="geo-card"><span class="geo-badge">3D Tiles 1.1</span>
+<h3 data-zh="3D Tiles 點雲" data-en="3D Tiles Point Cloud"></h3>
+<p data-zh="tileset.json 與 glTF 點雲（橢球面點位）；僅點雲、未認證，缺高程者不臆測。範例：示範站點（範例資料，非官方）。" data-en="tileset.json plus glTF point cloud (points on the ellipsoid surface); point cloud only, not certified, missing elevation never guessed. Example: demo stations (sample data, not official)."></p>
+<div class="geo-links"><a href="/3dtiles/demo-stations/tileset.json" target="_blank" rel="noopener">tileset.json</a><a href="/3dtiles/demo-stations/points.glb">points.glb</a></div></div>
+</div>
+</section>
 <div class="card"><h2 data-zh="安全閘道" data-en="Security Gateway"></h2>
 <p data-zh="API 金鑰僅以雜湊儲存、token bucket 限流、稽核紀錄不含金鑰。" data-en="API keys stored only as hashes, token-bucket rate limiting, audit records never contain keys."></p>
 <code>GET /api/gateway/audit</code></div>
