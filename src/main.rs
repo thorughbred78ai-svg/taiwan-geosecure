@@ -36,8 +36,12 @@
 //     over GeoStream observations + demo stations (incremental, NOT
 //     certified, conformance_claimed=false); empty/null observations
 //     are cannot_judge, never zero or interpolated.
-//   - Security Gateway (crates/security-gateway): hashed API keys,
-//     token-bucket rate limiting, audit ring buffer.
+//   - GeoFederation (crates/geofederation): declared-peer registry,
+//     capability allowlist, checksummed snapshot persistence; no
+//     live probe (SSRF avoidance), trust cannot_judge.
+//   - Security Gateway (crates/security-gateway): hashed API keys
+//     with rotation overlap (prev/next), token-bucket rate limiting,
+//     SHA-256 hash-chained audit log with truncation anchor.
 // Server: axum, mimalloc, systemd socket activation (fd 3) or direct
 // bind BIND_ADDR > PORT > 127.0.0.1:8937, idle exit 600s, graceful
 // shutdown, bind failure exits 1 (no panic/SIGABRT coredump).
@@ -52,7 +56,7 @@ use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse},
-    routing::{get, post},
+    routing::{delete, get, post},
     Json, Router,
 };
 use ogc_features::{feature_collection_json, query_features, Bbox, Collection, Feature, PageQuery};
@@ -78,6 +82,10 @@ struct AppState {
     process_history: Mutex<geoprocess::ProcessHistory>,
     stream: Mutex<geostream::StreamStore>,
     evidence: Mutex<georisk_evidence::EvidenceStore>,
+    federation: Mutex<geofederation::FederationRegistry>,
+    /// Operator-set snapshot path (GEOSEcure_FEDERATION_SNAPSHOT);
+    /// None = in-memory only, reported honestly in /api/federation.
+    federation_snapshot_path: Option<String>,
 }
 
 type Shared = Arc<AppState>;
@@ -150,7 +158,7 @@ async fn healthz(State(st): State<Shared>) -> Json<Value> {
         "service": SERVICE,
         "version": VERSION,
         "uptime_secs": st.started.elapsed().as_secs(),
-        "modules": ["geotrust", "geocatalog", "geoprocess", "geocrs", "ogc-features", "ogc-expansion", "geostream", "georisk-evidence", "geoedr", "security-gateway"],
+        "modules": ["geotrust", "geocatalog", "geoprocess", "geocrs", "ogc-features", "ogc-expansion", "geostream", "georisk-evidence", "geoedr", "geofederation", "security-gateway"],
         "gateway_keys_configured": st.keys.is_configured(),
         "audit_entries": st.audit.len(),
     }))
@@ -231,7 +239,16 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "auth_en": "EDR queries are public reads; observations enter via GeoStream writes (POST /api/stream/*, x-api-key, 503 cannot_judge when keys unconfigured, 401 wrong key).",
             "auth_zh": "EDR 查詢為公開讀取；觀測經 GeoStream 寫入（POST /api/stream/*，需 x-api-key，未設回 503 cannot_judge，錯鑰 401）。"
         },
-        "endpoints": ["/", "/healthz", "/api/info", "/api/edr", "/ogc", "/ogc/conformance", "/ogc/api",
+        "federation": {
+            "peers": st.federation.lock().map(|g| g.len()).unwrap_or(0),
+            "trust_status": "cannot_judge",
+            "verified": false,
+            "persistence": if st.federation_snapshot_path.is_some() { "snapshot file (GEOSEcure_FEDERATION_SNAPSHOT, checksummed, atomic write-through)" } else { "in-memory (set GEOSEcure_FEDERATION_SNAPSHOT to a file path for snapshot persistence; restart resets)" },
+            "note_en": geofederation::NOTE_EN,
+            "note_zh": geofederation::NOTE_ZH,
+            "auth": "POST/DELETE /api/federation/* writes and snapshot export/import require x-api-key; 503 cannot_judge when keys unconfigured; peer list read public"
+        },
+        "endpoints": ["/", "/healthz", "/api/info", "/api/edr", "/ogc", "/ogc/conformance", "/ogc/conformance/checklist", "/ogc/api",
             "/ogc/records/collections", "/ogc/records/collections/{id}/items",
             "/ogc/records/collections/{id}/items/{recordId}",
             "/ogc/processes", "/ogc/processes/{id}", "POST /ogc/processes/{id}/execution",
@@ -265,6 +282,10 @@ async fn api_info(State(st): State<Shared>) -> Json<Value> {
             "/api/evidence", "/api/evidence/schema", "/api/evidence/records",
             "POST /api/evidence/records", "/api/evidence/records/{id}",
             "POST /api/evidence/validate", "POST /api/evidence/verify",
+            "/api/stream/datastreams/{id}/quality",
+            "/api/federation", "POST /api/federation/peers",
+            "DELETE /api/federation/peers/{id}",
+            "/api/federation/snapshot", "POST /api/federation/snapshot/import",
             "POST /api/geotrust/verify", "/api/gateway/audit"]
     }))
 }
@@ -275,6 +296,10 @@ async fn ogc_landing() -> Json<Value> {
 
 async fn ogc_conformance() -> Json<Value> {
     Json(ogc_expansion::conformance_json(ogc_features::CONFORMANCE))
+}
+
+async fn ogc_conformance_checklist() -> Json<Value> {
+    Json(ogc_expansion::conformance_checklist_json())
 }
 
 async fn ogc_api() -> Json<Value> {
@@ -394,7 +419,18 @@ async fn gateway_audit(
     let identity = authorize(&st, &headers, "/api/gateway/audit")?;
     st.audit
         .record(&identity, "GET", "/api/gateway/audit", "allow");
-    Ok(Json(json!({ "entries": st.audit.recent(100) })))
+    let (dropped, anchor_hash) = st.audit.anchor();
+    Ok(Json(json!({
+        "entries": st.audit.recent(100),
+        "chain_verified": st.audit.verify_chain(),
+        "dropped_entries": dropped,
+        "anchor_hash": anchor_hash,
+        "truncation_note_en": "Entries form a SHA-256 hash chain; dropped_entries>0 means older history was ring-truncated and is cannot_judge beyond anchor_hash.",
+        "truncation_note_zh": "紀錄形成 SHA-256 hash chain；dropped_entries>0 表示舊紀錄已被 ring 截斷，anchor_hash 之前為 cannot_judge。",
+        "key_status": st.keys.key_status().iter().map(|(id, role, not_after)| json!({"id": id, "role": role, "not_after_epoch": not_after})).collect::<Vec<_>>(),
+        "key_rotation_en": "GEOSEcure_API_KEYS: id:key current, id~next:key staged, id~prev:key@<epoch> previous accepted only until epoch. Key material/hashes are never returned.",
+        "key_rotation_zh": "GEOSEcure_API_KEYS：id:key 現行、id~next:key 預佈、id~prev:key@<epoch> 前鑰僅接受至 epoch。永不回傳金鑰或其 hash。"
+    })))
 }
 
 // ---- GeoCatalog API -------------------------------------------------
@@ -1816,6 +1852,7 @@ struct StreamRangeQuery {
     to: Option<String>,
     limit: Option<usize>,
     offset: Option<usize>,
+    expected_interval_secs: Option<i64>,
 }
 
 type StreamRange = (Option<i64>, Option<i64>);
@@ -1915,6 +1952,19 @@ async fn stream_stats(
         "trend_rule_en": "trend compares last vs first valued point; stable within max(1e-9, 0.1% of |first|); fewer than 2 valued points is cannot_judge.",
         "trend_rule_zh": "趨勢比較最後與第一個有值觀測；變化在 max(1e-9, |first| 的 0.1%) 內為 stable；有值觀測少於 2 筆標示 cannot_judge。"
     })))
+}
+
+async fn stream_quality(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<StreamRangeQuery>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let (from, to) = parse_range(&q)?;
+    let guard = st.stream.lock().unwrap_or_else(|e| e.into_inner());
+    let report = guard
+        .quality_report(&id, from, to, q.expected_interval_secs)
+        .map_err(stream_error)?;
+    Ok(Json(report))
 }
 
 async fn stream_observations_csv(
@@ -2128,6 +2178,184 @@ async fn evidence_verify(
     Ok(Json(result))
 }
 
+// ---- GeoFederation API ----------------------------------------------
+// Declared peers only; no live probe (SSRF avoidance), trust is
+// cannot_judge / verified=false. Writes + snapshot export/import
+// require x-api-key. Optional snapshot-file persistence via
+// GEOSEcure_FEDERATION_SNAPSHOT (atomic tmp+rename write-through).
+fn federation_error(e: geofederation::FederationError) -> (StatusCode, Json<Value>) {
+    let status = match e.code {
+        "unknown_peer" => StatusCode::NOT_FOUND,
+        "duplicate_peer" => StatusCode::CONFLICT,
+        _ => StatusCode::BAD_REQUEST,
+    };
+    (status, Json(e.to_json()))
+}
+
+fn persist_federation(st: &Shared) -> &'static str {
+    let Some(path) = &st.federation_snapshot_path else {
+        return "in_memory_only";
+    };
+    let epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let snap = match st.federation.lock() {
+        Ok(g) => g.snapshot_json(epoch),
+        Err(_) => return "cannot_judge",
+    };
+    let tmp = format!("{path}.tmp");
+    let write = std::fs::write(&tmp, snap.to_string()).and_then(|()| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        }
+        std::fs::rename(&tmp, path)
+    });
+    if write.is_ok() {
+        "snapshot_written"
+    } else {
+        "cannot_judge"
+    }
+}
+
+async fn federation_info(State(st): State<Shared>) -> Json<Value> {
+    let guard = st.federation.lock().unwrap_or_else(|e| e.into_inner());
+    Json(json!({
+        "peers": guard.list(),
+        "peer_count": guard.len(),
+        "capabilities_vocabulary": geofederation::CAPABILITIES,
+        "snapshot_format": geofederation::SNAPSHOT_FORMAT,
+        "trust_status": "cannot_judge",
+        "verified": false,
+        "conformance_claimed": false,
+        "persistence": if st.federation_snapshot_path.is_some() { "snapshot_file" } else { "in_memory" },
+        "note_en": geofederation::NOTE_EN,
+        "note_zh": geofederation::NOTE_ZH,
+    }))
+}
+
+async fn federation_register(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(peer): Json<geofederation::Peer>,
+) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/federation/peers")?;
+    let created = {
+        let mut guard = st.federation.lock().unwrap_or_else(|e| e.into_inner());
+        guard.register(peer).map_err(federation_error)?
+    };
+    let persistence = persist_federation(&st);
+    st.audit
+        .record(&identity, "POST", "/api/federation/peers", "allow");
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({
+            "peer": geofederation::peer_json(&created),
+            "persistence_status": persistence,
+        })),
+    ))
+}
+
+async fn federation_remove(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/federation/peers")?;
+    let removed = {
+        let mut guard = st.federation.lock().unwrap_or_else(|e| e.into_inner());
+        guard.remove(&id).map_err(federation_error)?
+    };
+    let persistence = persist_federation(&st);
+    st.audit
+        .record(&identity, "DELETE", "/api/federation/peers", "allow");
+    Ok(Json(json!({
+        "removed": geofederation::peer_json(&removed),
+        "persistence_status": persistence,
+    })))
+}
+
+async fn federation_snapshot(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/federation/snapshot")?;
+    let epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let snap = st
+        .federation
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .snapshot_json(epoch);
+    st.audit
+        .record(&identity, "GET", "/api/federation/snapshot", "allow");
+    Ok(Json(snap))
+}
+
+#[derive(Deserialize)]
+struct FederationImport {
+    snapshot: Value,
+    #[serde(default)]
+    replace: bool,
+}
+
+async fn federation_import(
+    State(st): State<Shared>,
+    headers: HeaderMap,
+    Json(req): Json<FederationImport>,
+) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
+    let identity = authorize(&st, &headers, "/api/federation/snapshot/import")?;
+    let imported = {
+        let mut guard = st.federation.lock().unwrap_or_else(|e| e.into_inner());
+        guard
+            .import_snapshot(&req.snapshot, req.replace)
+            .map_err(federation_error)?
+    };
+    let persistence = persist_federation(&st);
+    st.audit.record(
+        &identity,
+        "POST",
+        "/api/federation/snapshot/import",
+        "allow",
+    );
+    Ok(Json(json!({
+        "imported": imported,
+        "replace": req.replace,
+        "trust_status": "cannot_judge",
+        "verified": false,
+        "persistence_status": persistence,
+    })))
+}
+
+/// Load the operator snapshot file at startup. Missing/invalid file
+/// starts empty and logs cannot_judge — peers are never fabricated.
+fn load_federation_snapshot() -> geofederation::FederationRegistry {
+    let mut registry = geofederation::FederationRegistry::new();
+    let Ok(path) = std::env::var("GEOSEcure_FEDERATION_SNAPSHOT") else {
+        return registry;
+    };
+    let path = path.trim();
+    if path.is_empty() {
+        return registry;
+    }
+    match std::fs::read_to_string(path)
+        .map_err(|e| e.to_string())
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).map_err(|e| e.to_string()))
+        .and_then(|snap| {
+            registry
+                .import_snapshot(&snap, true)
+                .map_err(|e| e.code.to_string())
+        }) {
+        Ok(n) => eprintln!("federation snapshot loaded: {n} declared peers (trust cannot_judge)"),
+        Err(e) => eprintln!("federation snapshot cannot_judge ({e}); starting with empty registry"),
+    }
+    registry
+}
+
 fn router(state: Shared) -> Router {
     let mw_state = state.clone();
     Router::new()
@@ -2137,6 +2365,7 @@ fn router(state: Shared) -> Router {
         .route("/api/info", get(api_info))
         .route("/ogc", get(ogc_landing))
         .route("/ogc/conformance", get(ogc_conformance))
+        .route("/ogc/conformance/checklist", get(ogc_conformance_checklist))
         .route("/ogc/api", get(ogc_api))
         .route("/ogc/collections", get(ogc_collections))
         .route("/ogc/collections/{id}/items", get(ogc_items))
@@ -2227,6 +2456,7 @@ fn router(state: Shared) -> Router {
             "/api/stream/datastreams/{id}/observations.csv",
             get(stream_observations_csv),
         )
+        .route("/api/stream/datastreams/{id}/quality", get(stream_quality))
         .route("/api/stream/normalize", post(stream_normalize))
         .route("/api/evidence", get(evidence_info))
         .route("/api/evidence/schema", get(evidence_schema))
@@ -2237,6 +2467,11 @@ fn router(state: Shared) -> Router {
         .route("/api/evidence/records/{id}", get(evidence_record))
         .route("/api/evidence/validate", post(evidence_validate))
         .route("/api/evidence/verify", post(evidence_verify))
+        .route("/api/federation", get(federation_info))
+        .route("/api/federation/peers", post(federation_register))
+        .route("/api/federation/peers/{id}", delete(federation_remove))
+        .route("/api/federation/snapshot", get(federation_snapshot))
+        .route("/api/federation/snapshot/import", post(federation_import))
         .route("/api/geotrust/verify", post(geotrust_verify))
         .route("/api/gateway/audit", get(gateway_audit))
         .layer(axum::middleware::from_fn(
@@ -2356,6 +2591,11 @@ async fn main() {
         process_history: Mutex::new(geoprocess::ProcessHistory::default()),
         stream: Mutex::new(geostream::demo_store()),
         evidence: Mutex::new(georisk_evidence::demo_store()),
+        federation: Mutex::new(load_federation_snapshot()),
+        federation_snapshot_path: std::env::var("GEOSEcure_FEDERATION_SNAPSHOT")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty()),
     });
     let app = router(state.clone());
     let listener = match socket_activated_listener() {
@@ -2413,6 +2653,8 @@ mod tests {
             process_history: Mutex::new(geoprocess::ProcessHistory::default()),
             stream: Mutex::new(geostream::demo_store()),
             evidence: Mutex::new(georisk_evidence::demo_store()),
+            federation: Mutex::new(geofederation::FederationRegistry::new()),
+            federation_snapshot_path: None,
         })
     }
 
@@ -2982,6 +3224,7 @@ mod tests {
                 to: None,
                 limit: None,
                 offset: None,
+                expected_interval_secs: None,
             }),
         )
         .await
@@ -3080,6 +3323,7 @@ mod tests {
                 to: None,
                 limit: None,
                 offset: None,
+                expected_interval_secs: None,
             }),
         )
         .await
@@ -3178,5 +3422,58 @@ mod tests {
     #[test]
     fn router_builds() {
         let _ = router(state_with_keys(""));
+    }
+
+    #[tokio::test]
+    async fn federation_declared_only_and_auth_gated() {
+        let peer = geofederation::Peer {
+            id: "water-hub".into(),
+            name_zh: "水資源中心".into(),
+            name_en: "Water Hub".into(),
+            base_url: "http://127.0.0.1:8936".into(),
+            capabilities: vec!["ogc-features".into()],
+        };
+        let err = federation_register(
+            State(state_with_keys("")),
+            HeaderMap::new(),
+            Json(peer.clone()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.0, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(err.1 .0["status"], "cannot_judge");
+        let st = state_with_keys("alice:s3cret,alice~prev:old@9999999999");
+        let mut h = HeaderMap::new();
+        h.insert("x-api-key", "s3cret".parse().unwrap());
+        let (code, Json(v)) = federation_register(State(st.clone()), h.clone(), Json(peer))
+            .await
+            .unwrap();
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(v["peer"]["trust_status"], "cannot_judge");
+        assert_eq!(v["peer"]["verified"], false);
+        assert_eq!(v["persistence_status"], "in_memory_only");
+        let Json(snap) = federation_snapshot(State(st.clone()), h.clone())
+            .await
+            .unwrap();
+        let st2 = state_with_keys("alice:s3cret");
+        let Json(imp) = federation_import(
+            State(st2.clone()),
+            h.clone(),
+            Json(FederationImport {
+                snapshot: snap,
+                replace: false,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(imp["imported"], 1);
+        let Json(info) = federation_info(State(st2)).await;
+        assert_eq!(info["peer_count"], 1);
+        assert_eq!(info["trust_status"], "cannot_judge");
+        let Json(audit) = gateway_audit(State(st), h).await.unwrap();
+        assert_eq!(audit["chain_verified"], true);
+        assert!(!audit.to_string().contains("s3cret"));
+        let Json(check) = ogc_conformance_checklist().await;
+        assert_eq!(check["conformance_claimed"], false);
     }
 }

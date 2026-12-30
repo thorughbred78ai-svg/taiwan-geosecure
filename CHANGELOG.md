@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased (proposed 0.10.0, not yet released/pushed)
+- GeoFederation (`crates/geofederation`, docs/FEDERATION.md):
+  declared-peer registry (capability allowlist, https-only base URLs
+  except loopback http, userinfo/query/fragment rejected), atomic
+  checksummed snapshot export/import (`geofederation-snapshot/1.0`),
+  optional snapshot-file persistence via
+  `GEOSEcure_FEDERATION_SNAPSHOT` (atomic tmp+rename, mode 600,
+  invalid file starts empty with cannot_judge log). No live probe
+  (SSRF avoidance): peer trust is cannot_judge, verified=false,
+  conformance_claimed=false. Writes/snapshot require x-api-key
+  (503 cannot_judge unconfigured, 401 wrong key).
+- OGC conformance checklist: `GET /ogc/conformance/checklist`
+  per-standard self-assessment (implemented_self_tested / partial /
+  missing, official_test_suite=not_run_official,
+  conformance_claimed=false for every standard). No claim upgraded;
+  official OGC suites still not run.
+- Security Gateway: API key rotation overlap (`id~next:key` staged,
+  `id~prev:key@<epoch>` previous accepted only until epoch, prev
+  without expiry refused); audit log is now a SHA-256 hash chain
+  with seq/prev_hash/entry_hash, truncation anchor
+  (dropped_entries + anchor_hash; pre-anchor history cannot_judge),
+  `chain_verified` and key_status (id/role/expiry only) in
+  `GET /api/gateway/audit`.
+- GeoStream data-quality report:
+  `GET /api/stream/datastreams/{id}/quality` (null ratio, interval
+  min/max/median, gaps vs operator-declared expected interval;
+  undeclared interval = gap_status cannot_judge, never interpolated).
+- Honest limits unchanged: other stores remain in-memory; no peer
+  probing/harvesting/query federation yet; nothing certified.
+
 ## 0.9.0 — 2026-12-27
 - GeoEDR (`crates/geoedr`): environmental data retrieval following
   OGC API - Environmental Data Retrieval concepts — `position` /

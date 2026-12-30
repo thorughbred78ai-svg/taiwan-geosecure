@@ -78,3 +78,25 @@ API 與 Connected Systems 共通的 Thing/Datastream/Observation
 詞彙，但為獨立整合層：上方 Connected Systems 示範資源仍為示範資料
 且觀測誠實為空，兩者皆不宣稱 SensorThings 或 Connected Systems
 符合性。
+
+## Conformance checklist / 符合性清單 (self-assessment)
+
+`GET /ogc/conformance/checklist` lists, per standard (Common,
+Features, Records, Processes, Tiles, Connected Systems, EDR), which
+requirements are `implemented_self_tested`, `partial`, or `missing`,
+with `official_test_suite: "not_run_official"` and
+`conformance_claimed: false` for every standard. It is a
+self-assessment against implemented endpoints only — the official
+OGC conformance test suites have not been run, so nothing here
+upgrades any claim. Known gaps include HTML encoding, CQL2,
+async process jobs, MVT/raster tiles, Connected Systems CRUD/MQTT,
+and EDR locations/instances/CoverageJSON/vertical dimension.
+
+`GET /ogc/conformance/checklist` 逐標準（Common、Features、
+Records、Processes、Tiles、Connected Systems、EDR）列出需求為
+`implemented_self_tested`／`partial`／`missing`，每標準皆
+`official_test_suite: "not_run_official"`、
+`conformance_claimed: false`。此為依已實作端點的自我評估，未執行
+官方 OGC 符合性測試套件，不升級任何宣稱。已知缺口含 HTML 編碼、
+CQL2、非同步 process jobs、MVT/點陣圖磚、Connected Systems
+CRUD/MQTT、EDR locations/instances/CoverageJSON/垂直維度。

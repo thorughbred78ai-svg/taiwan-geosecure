@@ -67,8 +67,85 @@ pub fn conformance_json(features_conformance: &[&str]) -> Value {
             "certification": "not_certified"
         })).collect::<Vec<_>>(),
         "certification": "not_certified",
+        "checklist": "/ogc/conformance/checklist",
         "note_en": NOT_CERTIFIED_NOTE_EN,
         "note_zh": NOT_CERTIFIED_NOTE_ZH
+    })
+}
+
+/// Per-standard conformance checklist (self-assessment only).
+/// 每標準符合性清單（僅自我評估）。
+///
+/// Status vocabulary: `implemented_self_tested` (endpoint exists and
+/// local tests cover it), `partial`, `missing`, and
+/// `not_run_official` for the official OGC test suite. Nothing here
+/// upgrades any claim: `conformance_claimed` stays false for every
+/// expansion standard until official tests pass. Features classes in
+/// `conformsTo` are the pre-existing v0.1.0 claim, also not
+/// re-certified by this checklist.
+pub fn conformance_checklist_json() -> Value {
+    let item = |req: &str, status: &str, note_en: &str, note_zh: &str| {
+        json!({
+            "requirement": req, "status": status,
+            "note_en": note_en, "note_zh": note_zh,
+        })
+    };
+    let std_json = |name: &str, items: Vec<Value>| {
+        json!({
+            "standard": name,
+            "conformance_claimed": false,
+            "certification": "not_certified",
+            "official_test_suite": "not_run_official",
+            "items": items,
+        })
+    };
+    json!({
+        "checklist_version": "geosecure-ogc-checklist/1.0",
+        "certification": "not_certified",
+        "conformance_claimed": false,
+        "note_en": "Self-assessment against implemented endpoints only; the official OGC conformance test suites have not been run, so no expansion standard is claimed conformant. Gaps are listed as partial/missing, never hidden.",
+        "note_zh": "僅依已實作端點自我評估；未執行官方 OGC 符合性測試套件，擴充標準皆不宣稱符合。缺口以 partial/missing 明列，不隱藏。",
+        "standards": [
+            std_json("OGC API - Common", vec![
+                item("landing page with links", "implemented_self_tested", "GET /ogc", "GET /ogc"),
+                item("conformance document", "implemented_self_tested", "GET /ogc/conformance; expansion standards not claimed", "GET /ogc/conformance；擴充標準不宣稱"),
+                item("OpenAPI service description", "partial", "GET /ogc/api summary paths only; docs/API.md is normative here", "GET /ogc/api 僅摘要路徑；以 docs/API.md 為準"),
+                item("HTML representation / content negotiation (f=html)", "missing", "JSON/GeoJSON only", "僅 JSON/GeoJSON"),
+                item("exceptions in RFC 7807 problem+json", "missing", "project JSON error shape", "專案自有 JSON 錯誤格式"),
+            ]),
+            std_json("OGC API - Features", vec![
+                item("collections + items, bbox, limit/offset pagination", "implemented_self_tested", "CRS84 demo collection; pre-existing v0.1.0 conformsTo claim, not re-certified here", "CRS84 示範 collection；既有 v0.1.0 conformsTo 宣稱，本清單未重新認證"),
+                item("single feature by id", "missing", "items list only", "僅 items 清單"),
+                item("datetime / CRS query parameters, CQL2 filter", "missing", "bbox + pagination only", "僅 bbox＋分頁"),
+                item("HTML encoding", "missing", "GeoJSON only", "僅 GeoJSON"),
+            ]),
+            std_json("OGC API - Records", vec![
+                item("records collections + items search (q/bbox/pagination)", "implemented_self_tested", "GeoCatalog datasets; unknown geometry null/cannot_judge", "GeoCatalog 資料集；未知幾何 null/cannot_judge"),
+                item("queryables / sortby / filter (CQL2)", "missing", "q/source/type/bbox only", "僅 q/source/type/bbox"),
+                item("record catalogue transactions (create/update/delete)", "missing", "read-only Records view; writes via GeoCatalog API", "Records 唯讀；寫入經 GeoCatalog API"),
+            ]),
+            std_json("OGC API - Processes", vec![
+                item("process list/describe + synchronous execution", "implemented_self_tested", "4 GeoProcess operations; x-api-key required", "4 個 GeoProcess 運算；需 x-api-key"),
+                item("asynchronous jobs (POST job, status, results, dismiss)", "missing", "sync-execute only", "僅同步執行"),
+                item("callbacks / subscriber, job list pagination", "missing", "not implemented", "未實作"),
+            ]),
+            std_json("OGC API - Tiles", vec![
+                item("tileMatrixSets + tileset metadata + tile retrieval", "partial", "WorldCRS84Quad only, GeoJSON vector tiles, point features only", "僅 WorldCRS84Quad、GeoJSON 向量圖磚、僅點圖徵"),
+                item("MVT / raster tiles, other tile matrix sets", "missing", "not implemented", "未實作"),
+                item("tile set style / vector tile style resources", "missing", "not implemented", "未實作"),
+            ]),
+            std_json("OGC API - Connected Systems", vec![
+                item("systems / datastreams read resources", "partial", "demo systems only; GeoStream is the live integration layer, neither claims conformance", "僅示範 systems；GeoStream 為實際整合層，兩者皆不宣稱符合"),
+                item("system/datastream/observation CRUD, control streams, MQTT", "missing", "read-only demo surface", "唯讀示範介面"),
+                item("SensorThings API conformance", "missing", "vocabulary adopted only", "僅採用詞彙"),
+            ]),
+            std_json("OGC API - Environmental Data Retrieval (EDR)", vec![
+                item("collections + position/area/radius/cube/trajectory", "implemented_self_tested", "GeoJSON only, CRS84 lon,lat only; empty/null cannot_judge", "僅 GeoJSON、CRS84 lon,lat；空/null 為 cannot_judge"),
+                item("locations / instances / corridors query types", "missing", "not implemented", "未實作"),
+                item("CoverageJSON / NetCDF encodings, vertical (z) dimension", "missing", "rejected explicitly; z is cannot_judge, never ignored", "明示拒絕；z 為 cannot_judge，絕不忽略"),
+                item("custom CRS (crs parameter beyond CRS84)", "missing", "other crs rejected 400; axis order never guessed", "其他 crs 回 400；絕不臆測軸序"),
+            ]),
+        ]
     })
 }
 
@@ -89,6 +166,7 @@ pub fn openapi_json(version: &str) -> Value {
         "paths": {
             "/ogc": get("Common landing page"),
             "/ogc/conformance": get("Conformance (incremental, not certified)"),
+            "/ogc/conformance/checklist": get("Per-standard self-assessment checklist (not certified, official suite not run)"),
             "/ogc/api": get("This OpenAPI description"),
             "/ogc/collections": get("Feature collections"),
             "/ogc/collections/{id}/items": get("Feature items (bbox, limit, offset)"),
@@ -607,5 +685,27 @@ mod tests {
         assert_eq!(ring.len(), 5);
         assert!(parse_wkt_polygon("POLYGON((121 24,122 24))").is_none());
         assert!(parse_wkt_polygon("POINT(121 24)").is_none());
+    }
+
+    #[test]
+    fn checklist_never_claims_and_lists_gaps() {
+        let v = conformance_checklist_json();
+        assert_eq!(v["conformance_claimed"], false);
+        let stds = v["standards"].as_array().unwrap();
+        assert_eq!(stds.len(), 7);
+        for st in stds {
+            assert_eq!(st["conformance_claimed"], false);
+            assert_eq!(st["official_test_suite"], "not_run_official");
+            assert!(
+                st["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|i| i["status"] == "missing" || i["status"] == "partial"),
+                "every standard must list its gaps honestly"
+            );
+        }
+        let conf = conformance_json(&["x"]);
+        assert_eq!(conf["checklist"], "/ogc/conformance/checklist");
     }
 }

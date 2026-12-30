@@ -9,8 +9,8 @@ keywords = ["gis", "ogc", "geospatial", "taiwan", "security"]
 categories = ["web-programming::http-server"]
 
 [workspace]
-members = ["crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/ogc-expansion", "crates/security-gateway", "crates/geostream", "crates/georisk-evidence", "crates/geoedr", "crates/geo-ai"]
-default-members = [".", "crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/ogc-expansion", "crates/security-gateway", "crates/geostream", "crates/georisk-evidence", "crates/geoedr", "crates/geo-ai"]
+members = ["crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/ogc-expansion", "crates/security-gateway", "crates/geostream", "crates/georisk-evidence", "crates/geoedr", "crates/geo-ai", "crates/geofederation"]
+default-members = [".", "crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/ogc-expansion", "crates/security-gateway", "crates/geostream", "crates/georisk-evidence", "crates/geoedr", "crates/geo-ai", "crates/geofederation"]
 
 [features]
 default = ["mimalloc"]
@@ -27,6 +27,7 @@ security-gateway = { path = "crates/security-gateway" }
 geostream = { path = "crates/geostream" }
 georisk-evidence = { path = "crates/georisk-evidence" }
 geoedr = { path = "crates/geoedr" }
+geofederation = { path = "crates/geofederation" }
 mimalloc = { version = "3", optional = true, default-features = false }
 axum = "0.8"
 tokio = { version = "1", features = ["full"] }

@@ -17,12 +17,14 @@ time-series/sensor integration: Thing/Datastream/Observation model
 adopting the vocabulary shared by OGC SensorThings API and OGC API -
 Connected Systems, time-range queries, statistics, CSV export, and
 normalizers for local MIT time-series APIs; **not certified**, no
-SensorThings/Connected Systems conformance claimed), **GeoRisk Evidence** (standardized auditable analysis-result records: input dataset ids/versions/integrity refs, algorithm/model versions, parameters, execution timestamp, output ref, bilingual limitations and uncertainty, SHA-256 content hash; missing evidence is `cannot_judge`, never a safety verdict), **GeoEDR** (environmental data retrieval following OGC API - Environmental Data Retrieval concepts: `position`/`area`/`radius`/`cube`/`trajectory` queries over GeoStream observations plus labelled demo stations; incremental, **not certified**, `conformance_claimed: false`; empty/null is `cannot_judge`, never interpolated), and **Security Gateway** (hashed API keys, token-bucket rate limiting, audit log).
+SensorThings/Connected Systems conformance claimed), **GeoRisk Evidence** (standardized auditable analysis-result records: input dataset ids/versions/integrity refs, algorithm/model versions, parameters, execution timestamp, output ref, bilingual limitations and uncertainty, SHA-256 content hash; missing evidence is `cannot_judge`, never a safety verdict), **GeoEDR** (environmental data retrieval following OGC API - Environmental Data Retrieval concepts: `position`/`area`/`radius`/`cube`/`trajectory` queries over GeoStream observations plus labelled demo stations; incremental, **not certified**, `conformance_claimed: false`; empty/null is `cannot_judge`, never interpolated), **GeoFederation** (declared-peer registry + checksummed snapshot persistence; no live probe, peer trust `cannot_judge`), and **Security Gateway** (hashed API keys with rotation overlap, token-bucket rate limiting, hash-chained audit log). Unreleased batch (proposed v0.10.0) also adds an OGC conformance self-assessment checklist (`GET /ogc/conformance/checklist`, official suite not run, no claim upgraded) and a GeoStream data-quality report (gaps only vs a declared interval, else `cannot_judge`). See docs/FEDERATION.md.
 v0.9.0 compiles, tests, verifies data integrity, serves a basic OGC API plus
 incremental Records/Processes/Tiles/Connected Systems/EDR foundation
 endpoints, a
 dataset catalog, and spatial processing, and passes basic security checks (cargo audit, secret
 scan, cosign-signed release). Creator: HHHuang. License: MIT.
+
+![Screenshot](docs/screenshot.png)
 
 ## Quick start
 
@@ -51,6 +53,9 @@ curl localhost:8937/api/evidence
 curl localhost:8937/api/evidence/schema
 curl localhost:8937/api/evidence/records
 curl localhost:8937/api/edr
+curl localhost:8937/ogc/conformance/checklist
+curl localhost:8937/api/federation
+curl 'localhost:8937/api/stream/datastreams/demo-rainfall/quality?expected_interval_secs=3600'
 curl localhost:8937/ogc/edr/collections
 curl 'localhost:8937/ogc/edr/collections/geostream-observations/position?coords=POINT(121.56%2025.03)'
 curl 'localhost:8937/ogc/edr/collections/geostream-observations/radius?coords=POINT(121.56%2025.03)&within=50&within-units=km'
@@ -211,7 +216,7 @@ cannot_judge 儲存——驗證僅證明未竄改與完整性，不證明結論�
 ## 資安與信任
 
 SECURITY.md、docs/BUILD.md、docs/PRIVACY.md、docs/SBOM.md、docs/AUDIT.md、
-docs/CRS.md、docs/OGC.md、docs/GEOSTREAM.md、docs/EVIDENCE.md、docs/GEOEDR.md；Release 附 SHA256SUMS 與 cosign bundle（以 repo 內
+docs/CRS.md、docs/OGC.md、docs/GEOSTREAM.md、docs/EVIDENCE.md、docs/GEOEDR.md、docs/FEDERATION.md（GeoFederation 宣告式同儕登錄＋快照持久化，不探測、信任 cannot_judge；金鑰輪替與稽核 hash chain；OGC 符合性自我評估清單未跑官方測試不升級宣稱）；Release 附 SHA256SUMS 與 cosign bundle（以 repo 內
 cosign.pub 驗證）。Renovate 停用、Dependabot 啟用。
 
 <!-- MODULES:START -->

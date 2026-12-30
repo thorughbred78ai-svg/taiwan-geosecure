@@ -396,6 +396,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "geofederation"
+version = "0.9.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "geoprocess"
 version = "0.9.0"
 dependencies = [
@@ -1444,6 +1453,7 @@ dependencies = [
  "geocatalog",
  "geocrs",
  "geoedr",
+ "geofederation",
  "geoprocess",
  "georisk-evidence",
  "geostream",

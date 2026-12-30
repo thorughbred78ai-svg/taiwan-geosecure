@@ -789,6 +789,82 @@ impl StreamStore {
         Ok(compute_stats(datastream_id, &points))
     }
 
+    /// Data-quality report: null ratio, sampling intervals, and gaps
+    /// relative to an operator-declared expected interval. Without a
+    /// declared interval (or with <2 points) gap judgement is
+    /// cannot_judge — regularity is never assumed, gaps are never
+    /// interpolated or filled.
+    /// 資料品質報告：null 比例、取樣間隔、相對操作者宣告預期間隔的
+    /// 缺口。未宣告間隔或少於 2 點時缺口判讀為 cannot_judge，
+    /// 絕不假設規律、絕不內插補值。
+    pub fn quality_report(
+        &self,
+        datastream_id: &str,
+        from: Option<i64>,
+        to: Option<i64>,
+        expected_interval_secs: Option<i64>,
+    ) -> StreamResult<Value> {
+        if let Some(e) = expected_interval_secs {
+            if e <= 0 {
+                return Err(StreamError::invalid(
+                    "expected_interval_secs",
+                    "須為正整數秒",
+                    "must be a positive number of seconds",
+                ));
+            }
+        }
+        let points = self.range_points(datastream_id, from, to)?;
+        let count = points.len();
+        let with_value = points.iter().filter(|p| p.result.is_some()).count();
+        let intervals: Vec<i64> = points.windows(2).map(|w| w[1].epoch - w[0].epoch).collect();
+        let (gap_status, gaps): (&str, Vec<Value>) = match expected_interval_secs {
+            Some(expected) if count >= 2 => {
+                // Gap = interval strictly greater than 1.5x expected.
+                let gaps = points.windows(2)
+                    .filter(|w| (w[1].epoch - w[0].epoch) * 2 > expected * 3)
+                    .take(100)
+                    .map(|w| json!({
+                        "from_utc": w[0].phenomenon_time_utc,
+                        "to_utc": w[1].phenomenon_time_utc,
+                        "interval_secs": w[1].epoch - w[0].epoch,
+                        "missing_intervals_approx": ((w[1].epoch - w[0].epoch) as f64 / expected as f64).round() as i64 - 1,
+                    }))
+                    .collect::<Vec<_>>();
+                (
+                    if gaps.is_empty() {
+                        "no_gap_detected"
+                    } else {
+                        "gaps_detected"
+                    },
+                    gaps,
+                )
+            }
+            _ => ("cannot_judge", Vec::new()),
+        };
+        Ok(json!({
+            "datastream_id": datastream_id,
+            "status": if with_value > 0 { "ok" } else { "cannot_judge" },
+            "count": count,
+            "with_value": with_value,
+            "without_value": count - with_value,
+            "null_ratio": if count > 0 { json!((count - with_value) as f64 / count as f64) } else { Value::Null },
+            "first_time_utc": points.first().map(|p| p.phenomenon_time_utc.clone()),
+            "last_time_utc": points.last().map(|p| p.phenomenon_time_utc.clone()),
+            "interval_secs": {
+                "min": intervals.iter().min(),
+                "max": intervals.iter().max(),
+                "median": median_i64(&intervals),
+            },
+            "expected_interval_secs": expected_interval_secs,
+            "gap_status": gap_status,
+            "gaps": gaps,
+            "note_en": "Gap judgement needs an operator-declared expected_interval_secs; without it gap_status is cannot_judge. Gaps and nulls are reported, never interpolated or treated as zero/safe.",
+            "note_zh": "缺口判讀需操作者宣告 expected_interval_secs；未宣告時 gap_status 為 cannot_judge。缺口與 null 僅呈報，絕不內插、不當作零或安全。",
+            "certification": "not_certified",
+            "conformance_claimed": false,
+        }))
+    }
+
     pub fn observations_csv(
         &self,
         datastream_id: &str,
@@ -813,6 +889,15 @@ impl StreamStore {
         }
         Ok(out)
     }
+}
+
+fn median_i64(values: &[i64]) -> Option<i64> {
+    if values.is_empty() {
+        return None;
+    }
+    let mut v = values.to_vec();
+    v.sort_unstable();
+    Some(v[v.len() / 2])
 }
 
 fn csv_escape(field: &str) -> String {
@@ -1321,5 +1406,36 @@ mod tests {
         assert!(index.observations.is_empty());
 
         assert!(normalize("unknown-source", &json!({})).is_err());
+    }
+
+    #[test]
+    fn quality_report_gaps_and_cannot_judge() {
+        let mut store = demo_store();
+        let ds = store.all_datastreams()[0].id.clone();
+        // Empty demo series: cannot_judge, null ratio unknown (null).
+        let q = store.quality_report(&ds, None, None, Some(3600)).unwrap();
+        assert_eq!(q["status"], "cannot_judge");
+        assert_eq!(q["gap_status"], "cannot_judge");
+        assert!(q["null_ratio"].is_null());
+        store
+            .insert_observations(
+                &ds,
+                vec![
+                    Observation::new(0, Some(1.0), None),
+                    Observation::new(3600, None, None),
+                    Observation::new(3600 * 5, Some(2.0), None),
+                ],
+            )
+            .unwrap();
+        // No declared interval: gaps cannot be judged.
+        let q = store.quality_report(&ds, None, None, None).unwrap();
+        assert_eq!(q["gap_status"], "cannot_judge");
+        assert_eq!(q["without_value"], 1);
+        // Declared hourly: one 4h gap, ~3 missing intervals.
+        let q = store.quality_report(&ds, None, None, Some(3600)).unwrap();
+        assert_eq!(q["gap_status"], "gaps_detected");
+        assert_eq!(q["gaps"].as_array().unwrap().len(), 1);
+        assert_eq!(q["gaps"][0]["missing_intervals_approx"], 3);
+        assert!(store.quality_report(&ds, None, None, Some(0)).is_err());
     }
 }

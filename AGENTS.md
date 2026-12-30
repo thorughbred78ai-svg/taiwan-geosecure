@@ -47,6 +47,14 @@ AI agent (Muse, ChatGPT, others) can continue without re-deriving context.
   examples/verify_geoedr.py).
 - Six-module classification (v0.8.0): 56 public MIT projects in
   GeoCatalog from catalog/modules.json (docs/MODULES.md).
+- `crates/geofederation` — declared-peer registry + checksummed
+  snapshot persistence (Unreleased, proposed v0.10.0): capability
+  allowlist, https-only (loopback http ok), NO live probe (SSRF),
+  trust always cannot_judge/verified=false; snapshot import atomic.
+  OGC checklist GET /ogc/conformance/checklist (self-assessment,
+  official suite not run, no claim upgraded). Security Gateway key
+  rotation prev/next overlap + hash-chained audit with anchor.
+  GeoStream quality report (gaps only vs declared interval).
 - `crates/security-gateway` — hashed API keys, token bucket, audit ring.
 - Root binary — axum server only; business logic stays in crates.
 
@@ -70,4 +78,7 @@ MIT time-series normalization verified live, not certified) →
 GeoRisk Evidence (done v0.7.0: auditable analysis-result format,
 docs/EVIDENCE.md) → six-module classification (done v0.8.0) →
 GeoEDR (done v0.9.0: EDR position/area/radius/cube/trajectory over
-GeoStream, not certified, docs/GEOEDR.md) → Federation.
+GeoStream, not certified, docs/GEOEDR.md) → Federation registry +
+snapshot persistence + OGC checklist + key rotation/audit chain +
+GeoStream quality (Unreleased, proposed v0.10.0, docs/FEDERATION.md;
+peer probing/harvesting still future, trust cannot_judge).

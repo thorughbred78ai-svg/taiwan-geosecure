@@ -123,3 +123,23 @@ cannot_judge stays cannot_judge.
 - Demo Things/Datastreams are sample metadata with zero
   observations; empty series are `cannot_judge`, which never means
   safe or good. 無法判讀不代表安全。
+
+## Data-quality report / 資料品質報告
+
+`GET /api/stream/datastreams/{id}/quality?from=&to=&expected_interval_secs=`
+reports count, valued/null counts and `null_ratio` (null when the
+series is empty — unknown, never zero), sampling interval
+min/max/median, and gaps relative to an operator-declared
+`expected_interval_secs` (gap = interval > 1.5x expected, with
+approximate missing-interval count, capped at 100 gaps). Without a
+declared interval, or with fewer than 2 points, `gap_status` is
+`cannot_judge`: regularity is never assumed. Gaps and nulls are
+reported only — never interpolated, zero-filled, or treated as
+safe/good. Not certified; no conformance claimed.
+
+`GET /api/stream/datastreams/{id}/quality` 呈報筆數、有值/null
+筆數與 `null_ratio`（空歷線為 null，未知絕不當零）、取樣間隔
+min/max/median，以及相對操作者宣告 `expected_interval_secs` 的
+缺口（間隔 >1.5 倍預期，上限 100 筆）。未宣告間隔或少於 2 點時
+`gap_status` 為 `cannot_judge`，絕不假設規律。缺口與 null 僅
+呈報，絕不內插、補零或視為安全/良好。未認證，不宣稱符合性。
