@@ -9,12 +9,13 @@ keywords = ["gis", "ogc", "geospatial", "taiwan", "security"]
 categories = ["web-programming::http-server"]
 
 [workspace]
-members = ["crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/ogc-expansion", "crates/security-gateway", "crates/geostream", "crates/georisk-evidence", "crates/geoedr", "crates/geo-ai", "crates/geofederation"]
-default-members = [".", "crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/ogc-expansion", "crates/security-gateway", "crates/geostream", "crates/georisk-evidence", "crates/geoedr", "crates/geo-ai", "crates/geofederation"]
+members = ["crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/ogc-expansion", "crates/security-gateway", "crates/geostream", "crates/georisk-evidence", "crates/geoedr", "crates/geo-ai", "crates/geofederation", "crates/geo-formats"]
+default-members = [".", "crates/geotrust", "crates/geocatalog", "crates/geoprocess", "crates/geocrs", "crates/ogc-features", "crates/ogc-expansion", "crates/security-gateway", "crates/geostream", "crates/georisk-evidence", "crates/geoedr", "crates/geo-ai", "crates/geofederation", "crates/geo-formats"]
 
 [features]
 default = ["mimalloc"]
 mimalloc = ["dep:mimalloc"]
+otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-stdout", "dep:tracing", "dep:tracing-subscriber", "dep:tracing-opentelemetry"]
 
 [dependencies]
 geotrust = { path = "crates/geotrust" }
@@ -28,11 +29,24 @@ geostream = { path = "crates/geostream" }
 georisk-evidence = { path = "crates/georisk-evidence" }
 geoedr = { path = "crates/geoedr" }
 geofederation = { path = "crates/geofederation" }
+geo-formats = { path = "crates/geo-formats" }
 mimalloc = { version = "3", optional = true, default-features = false }
 axum = "0.8"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+opentelemetry = { version = "0.33", optional = true }
+opentelemetry_sdk = { version = "0.33", optional = true, features = ["trace"] }
+opentelemetry-stdout = { version = "0.33", optional = true }
+tracing = { version = "0.1", optional = true }
+tracing-subscriber = { version = "0.3", optional = true, features = ["env-filter", "fmt"] }
+tracing-opentelemetry = { version = "0.34", optional = true }
+
+[dev-dependencies]
+proptest = "1"
+geocrs = { path = "crates/geocrs" }
+geotrust = { path = "crates/geotrust" }
 
 [profile.release]
 opt-level = 3

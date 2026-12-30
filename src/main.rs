@@ -54,8 +54,8 @@ static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 use axum::{
     extract::{Path, Query, State},
-    http::{HeaderMap, StatusCode},
-    response::{Html, IntoResponse},
+    http::{header, HeaderMap, StatusCode},
+    response::{Html, IntoResponse, Response},
     routing::{delete, get, post},
     Json, Router,
 };
@@ -65,6 +65,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+mod telemetry;
 
 const SERVICE: &str = "taiwan-geosecure";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -1341,6 +1343,225 @@ async fn ogc_collection_tile(
     })))
 }
 
+// ---- Geo formats batch 1: STAC / MVT / GeoParquet / 3D Tiles -------
+// crates/geo-formats (vendored from taiwan-shared-crates). Self-tested
+// only, not certified; unknowns are cannot_judge. Demo data only here.
+fn geo_meta(c: &Collection, features: &[Feature]) -> geo_formats::CollectionMeta {
+    let mut m = geo_formats::CollectionMeta::new(
+        &c.id,
+        format!("{} / {}", c.title_en, c.title),
+        format!("{} / {}", c.description_en, c.description),
+    );
+    m.bbox = c.extent_bbox;
+    m.license = Some("MIT".into()); // labelled demo data, this repo
+    m.item_count = Some(features.len());
+    m
+}
+fn geo_lookup<'a>(st: &'a Shared, id: &str) -> Option<(&'a Collection, &'a Vec<Feature>)> {
+    st.collections
+        .iter()
+        .find(|(c, _)| c.id == id)
+        .map(|(c, f)| (c, f))
+}
+fn geo_json_features(features: &[Feature]) -> Vec<Value> {
+    features.iter().map(|f| f.to_json()).collect()
+}
+fn geo_bbox_filter(features: Vec<Value>, bbox: &Option<String>) -> Result<Vec<Value>, Response> {
+    let Some(raw) = bbox else { return Ok(features) };
+    let bb = Bbox::parse(raw).map(|b| b.0).ok_or_else(|| {
+        (StatusCode::BAD_REQUEST,
+         Json(json!({"code": "InvalidParameterValue", "description": "invalid bbox, expected minLon,minLat,maxLon,maxLat", "judgeable": false})))
+            .into_response()
+    })?;
+    Ok(features
+        .into_iter()
+        .filter(|f| {
+            f.get("geometry")
+                .and_then(geo_formats::geometry_bbox)
+                .map(|b| geo_formats::bbox_intersects(b, bb))
+                .unwrap_or(false)
+        })
+        .collect())
+}
+fn geo_not_found(id: &str) -> Response {
+    (StatusCode::NOT_FOUND,
+     Json(json!({"code": "NotFound", "description": "unknown collection", "id": id, "judgeable": false})))
+        .into_response()
+}
+fn geo_binary(content_type: &'static str, bytes: Vec<u8>, extra: Vec<(&'static str, String)>) -> Response {
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CONTENT_TYPE, content_type.parse().unwrap());
+    for (k, v) in extra {
+        if let Ok(v) = v.parse() {
+            headers.insert(header::HeaderName::from_static(k), v);
+        }
+    }
+    (headers, bytes).into_response()
+}
+#[derive(Deserialize, Default)]
+struct StacSearchQ {
+    collections: Option<String>,
+    bbox: Option<String>,
+    limit: Option<usize>,
+    offset: Option<usize>,
+}
+async fn stac_catalog_h(State(st): State<Shared>) -> Json<Value> {
+    let metas: Vec<_> = st.collections.iter().map(|(c, f)| geo_meta(c, f)).collect();
+    Json(geo_formats::stac_catalog(
+        "taiwan-geosecure",
+        "Taiwan GeoSecure STAC / 台灣 GeoSecure STAC 目錄",
+        "Labelled demo collections as STAC. Self-tested only, not certified; unknown values are cannot_judge. / 示範 collection 的 STAC 目錄；僅自測未認證，未知值 cannot_judge。",
+        &metas,
+    ))
+}
+async fn stac_collections_h(State(st): State<Shared>) -> Json<Value> {
+    let metas: Vec<_> = st.collections.iter().map(|(c, f)| geo_meta(c, f)).collect();
+    Json(geo_formats::stac_collections(&metas))
+}
+async fn stac_collection_h(State(st): State<Shared>, Path(id): Path<String>) -> Response {
+    match geo_lookup(&st, &id) {
+        Some((c, f)) => Json(geo_formats::stac_collection(&geo_meta(c, f))).into_response(),
+        None => geo_not_found(&id),
+    }
+}
+async fn stac_items_h(
+    State(st): State<Shared>,
+    Path(id): Path<String>,
+    Query(q): Query<ItemsQuery>,
+) -> Response {
+    let Some((_, features)) = geo_lookup(&st, &id) else {
+        return geo_not_found(&id);
+    };
+    let rows = match geo_bbox_filter(geo_json_features(features), &q.bbox) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    let matched = rows.len();
+    let limit = q.limit.unwrap_or(100).clamp(1, 1000);
+    let offset = q.offset.unwrap_or(0);
+    let items: Vec<Value> = rows
+        .into_iter()
+        .skip(offset)
+        .take(limit)
+        .map(|f| geo_formats::stac_item(&f, &id))
+        .collect();
+    let next = (offset + items.len() < matched).then(|| {
+        format!(
+            "/stac/collections/{id}/items?limit={limit}&offset={}",
+            offset + items.len()
+        )
+    });
+    Json(geo_formats::stac_item_collection(
+        items,
+        matched,
+        &format!("/stac/collections/{id}/items?limit={limit}&offset={offset}"),
+        next,
+    ))
+    .into_response()
+}
+async fn stac_search_h(State(st): State<Shared>, Query(q): Query<StacSearchQ>) -> Response {
+    let wanted: Option<Vec<String>> = q.collections.as_ref().map(|s| {
+        s.split(',')
+            .map(|x| x.trim().to_string())
+            .filter(|x| !x.is_empty())
+            .collect()
+    });
+    let mut rows: Vec<Value> = Vec::new();
+    for (c, features) in &st.collections {
+        if wanted.as_ref().map(|w| !w.contains(&c.id)).unwrap_or(false) {
+            continue;
+        }
+        for f in geo_json_features(features) {
+            rows.push(geo_formats::stac_item(&f, &c.id));
+        }
+    }
+    let rows = match geo_bbox_filter(rows, &q.bbox) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    let matched = rows.len();
+    let limit = q.limit.unwrap_or(100).clamp(1, 1000);
+    let offset = q.offset.unwrap_or(0);
+    let items: Vec<Value> = rows.into_iter().skip(offset).take(limit).collect();
+    let next = (offset + items.len() < matched)
+        .then(|| format!("/stac/search?limit={limit}&offset={}", offset + items.len()));
+    Json(geo_formats::stac_item_collection(
+        items,
+        matched,
+        &format!("/stac/search?limit={limit}&offset={offset}"),
+        next,
+    ))
+    .into_response()
+}
+async fn tilejson_h(State(st): State<Shared>, Path(id): Path<String>) -> Response {
+    match geo_lookup(&st, &id) {
+        Some((c, _)) => {
+            Json(geo_formats::tilejson(&id, &c.title_en, c.extent_bbox)).into_response()
+        }
+        None => geo_not_found(&id),
+    }
+}
+async fn tile_mvt_h(
+    State(st): State<Shared>,
+    Path((id, z, x, y)): Path<(String, u32, u32, String)>,
+) -> Response {
+    let Some((_, features)) = geo_lookup(&st, &id) else {
+        return geo_not_found(&id);
+    };
+    let Some(y) = y.strip_suffix(".mvt").and_then(|s| s.parse::<u32>().ok()) else {
+        return (StatusCode::BAD_REQUEST,
+                Json(json!({"code": "InvalidParameterValue", "description": "tile path must end .mvt with numeric y", "judgeable": false})))
+            .into_response();
+    };
+    match geo_formats::encode_mvt(&id, &geo_json_features(features), z, x, y) {
+        Some(bytes) => geo_binary("application/vnd.mapbox-vector-tile", bytes, vec![]),
+        None => (StatusCode::BAD_REQUEST,
+                 Json(json!({"code": "InvalidParameterValue", "description": "z/x/y out of range (z 0-18)", "judgeable": false})))
+            .into_response(),
+    }
+}
+async fn geoparquet_h(State(st): State<Shared>, Path(id): Path<String>) -> Response {
+    let Some((_, features)) = geo_lookup(&st, &id) else {
+        return geo_not_found(&id);
+    };
+    let (bytes, written, excluded) = geo_formats::write_geoparquet(&geo_json_features(features));
+    geo_binary(
+        "application/vnd.apache.parquet",
+        bytes,
+        vec![
+            ("x-geoparquet-written", written.to_string()),
+            ("x-geoparquet-excluded-no-geometry", excluded.to_string()),
+        ],
+    )
+}
+async fn tileset_h(State(st): State<Shared>, Path(id): Path<String>) -> Response {
+    let Some((c, features)) = geo_lookup(&st, &id) else {
+        return geo_not_found(&id);
+    };
+    let pts = geo_json_features(features);
+    let count = pts
+        .iter()
+        .filter(|f| f.pointer("/geometry/type").and_then(Value::as_str) == Some("Point"))
+        .count();
+    Json(geo_formats::tileset_json(
+        c.extent_bbox,
+        "points.glb",
+        count,
+    ))
+    .into_response()
+}
+async fn glb_h(State(st): State<Shared>, Path(id): Path<String>) -> Response {
+    let Some((_, features)) = geo_lookup(&st, &id) else {
+        return geo_not_found(&id);
+    };
+    match geo_formats::glb_points(&geo_json_features(features)) {
+        Some(bytes) => geo_binary("model/gltf-binary", bytes, vec![]),
+        None => (StatusCode::NOT_FOUND,
+                 Json(json!({"code": "CannotJudge", "description": "no point features; no 3D content fabricated", "judgeable": false})))
+            .into_response(),
+    }
+}
+
 // Connected Systems: labelled demo systems/datastreams only.
 async fn ogc_systems() -> Json<Value> {
     let systems = ogc_expansion::demo_systems();
@@ -2390,6 +2611,16 @@ fn router(state: Shared) -> Router {
             "/ogc/collections/{id}/tiles/{tms}/{level}/{row}/{col}",
             get(ogc_collection_tile),
         )
+        .route("/stac", get(stac_catalog_h))
+        .route("/stac/collections", get(stac_collections_h))
+        .route("/stac/collections/{id}", get(stac_collection_h))
+        .route("/stac/collections/{id}/items", get(stac_items_h))
+        .route("/stac/search", get(stac_search_h))
+        .route("/tilejson/{id}", get(tilejson_h))
+        .route("/tiles/{id}/{z}/{x}/{y}", get(tile_mvt_h))
+        .route("/ogc/collections/{id}/items.parquet", get(geoparquet_h))
+        .route("/3dtiles/{id}/tileset.json", get(tileset_h))
+        .route("/3dtiles/{id}/points.glb", get(glb_h))
         .route("/ogc/systems", get(ogc_systems))
         .route("/ogc/systems/{id}", get(ogc_system))
         .route("/ogc/systems/{id}/datastreams", get(ogc_system_datastreams))
@@ -2580,6 +2811,7 @@ async fn shutdown_signal(state: Shared, idle: u64) {
 
 #[tokio::main]
 async fn main() {
+    telemetry::init(SERVICE);
     let state: Shared = Arc::new(AppState {
         started: Instant::now(),
         activity: Mutex::new(Instant::now()),

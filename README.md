@@ -1,5 +1,7 @@
 # Taiwan GeoSecure
 
+[繁體中文](README.md) | [English](README.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Français](README.fr.md) | [Deutsch](README.de.md)
+
 **English first screen:** Taiwan GeoSecure is a lightweight Rust geospatial
 data infrastructure: **GeoTrust** (SHA-256 dataset manifests, verification,
 provenance hash chains), **GeoCatalog** (dataset metadata registry: source
@@ -218,6 +220,19 @@ cannot_judge 儲存——驗證僅證明未竄改與完整性，不證明結論�
 SECURITY.md、docs/BUILD.md、docs/PRIVACY.md、docs/SBOM.md、docs/AUDIT.md、
 docs/CRS.md、docs/OGC.md、docs/GEOSTREAM.md、docs/EVIDENCE.md、docs/GEOEDR.md、docs/FEDERATION.md（GeoFederation 宣告式同儕登錄＋快照持久化，不探測、信任 cannot_judge；金鑰輪替與稽核 hash chain；OGC 符合性自我評估清單未跑官方測試不升級宣稱）；Release 附 SHA256SUMS 與 cosign bundle（以 repo 內
 cosign.pub 驗證）。Renovate 停用、Dependabot 啟用。
+
+## Geo formats batch 1 / 地理格式批次 1 (unreleased / 未發布)
+
+STAC 1.0 (`/stac`, `/stac/collections`, `/stac/search`), MVT 2.1 vector
+tiles (`/tiles/{id}/{z}/{x}/{y}.mvt`, `/tilejson/{id}`), GeoParquet 1.1
+export (`/ogc/collections/{id}/items.parquet`), and 3D Tiles 1.1
+(`/3dtiles/{id}/tileset.json` + `points.glb`). Self-tested only, not
+certified; unknowns are `cannot_judge`, never guessed. See
+[docs/GEO-FORMATS.md](docs/GEO-FORMATS.md).
+
+STAC 1.0 目錄/集合/搜尋、MVT 2.1 向量圖磚、GeoParquet 1.1 匯出與
+3D Tiles 1.1 tileset + GLB 點雲。僅本機自測、未認證；未知值
+`cannot_judge` 不臆測。詳見 [docs/GEO-FORMATS.md](docs/GEO-FORMATS.md)。
 
 <!-- MODULES:START -->
 ## 六大應用模組導覽 / Six-Module Navigation

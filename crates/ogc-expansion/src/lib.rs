@@ -131,7 +131,8 @@ pub fn conformance_checklist_json() -> Value {
             ]),
             std_json("OGC API - Tiles", vec![
                 item("tileMatrixSets + tileset metadata + tile retrieval", "partial", "WorldCRS84Quad only, GeoJSON vector tiles, point features only", "僅 WorldCRS84Quad、GeoJSON 向量圖磚、僅點圖徵"),
-                item("MVT / raster tiles, other tile matrix sets", "missing", "not implemented", "未實作"),
+                item("MVT vector tiles (WebMercatorQuad XYZ, /tiles/{id}/{z}/{x}/{y}.mvt + TileJSON)", "partial", "MVT 2.1 self-tested incl. independent decoder; no clipping/simplification; raster tiles and other tile matrix sets not implemented", "MVT 2.1 自測含獨立解碼器驗證；未裁切/簡化；raster 圖磚與其他 tile matrix set 未實作"),
+                item("STAC 1.0 / GeoParquet 1.1 / 3D Tiles 1.1 (geo-formats crate)", "partial", "STAC catalog/collections/items/search, GeoParquet WKB export, 3D Tiles tileset + GLB points; self-tested only, not certified, unknowns cannot_judge", "STAC 目錄/集合/項目/搜尋、GeoParquet WKB 匯出、3D Tiles tileset + GLB 點；僅自測未認證，未知 cannot_judge"),
                 item("tile set style / vector tile style resources", "missing", "not implemented", "未實作"),
             ]),
             std_json("OGC API - Connected Systems", vec![

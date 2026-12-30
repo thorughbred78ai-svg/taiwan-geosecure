@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased (proposed 0.10.0, not yet released/pushed)
+- Geo formats batch 1 (`crates/geo-formats`, docs/GEO-FORMATS.md):
+  STAC 1.0 catalog/collections/items/search, MVT 2.1 vector tiles
+  (WebMercatorQuad XYZ + TileJSON), GeoParquet 1.1 WKB export,
+  3D Tiles 1.1 tileset + GLB points. Pure Rust, no new dependencies;
+  vendored byte-identical from taiwan-shared-crates. Self-tested
+  incl. independent MVT decoder / Parquet reader; not certified,
+  unknowns cannot_judge. OGC checklist MVT item missing -> partial.
 - GeoFederation (`crates/geofederation`, docs/FEDERATION.md):
   declared-peer registry (capability allowlist, https-only base URLs
   except loopback http, userinfo/query/fragment rejected), atomic
