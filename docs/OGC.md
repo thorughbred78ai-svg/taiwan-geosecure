@@ -100,3 +100,13 @@ Records、Processes、Tiles、Connected Systems、EDR）列出需求為
 官方 OGC 符合性測試套件，不升級任何宣稱。已知缺口含 HTML 編碼、
 CQL2、非同步 process jobs、MVT/點陣圖磚、Connected Systems
 CRUD/MQTT、EDR locations/instances/CoverageJSON/垂直維度。
+
+## Local self-test validator / 本機自測 validator
+
+`python3 scripts/ogc_local_validator.py [--timeout 10] [BASE_URL ...]`
+(defaults: GeoSecure 8937, Water Hub 8936, GIS AI 8931) checks `/`,
+`/ogc`, `/ogc/conformance`, `/ogc/collections`, `/stac`,
+`/stac/collections` for 200/JSON shape, `links`/`conformsTo`, and
+`conformance_claimed: false` + `not_certified`. It is a local checklist
+only — not the official OGC conformance test suite, and passing it does
+not claim certification. 本機清單自測，非官方測試，通過不宣稱認證。

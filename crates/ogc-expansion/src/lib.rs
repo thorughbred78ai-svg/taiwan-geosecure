@@ -48,6 +48,7 @@ pub fn landing_json() -> Value {
             {"href": "/ogc/edr/collections", "rel": "data", "type": "application/json", "title": "EDR collections (GeoEDR position/area/radius/cube/trajectory, not certified)"}
         ],
         "certification": "not_certified",
+        "conformance_claimed": false,
         "note_en": NOT_CERTIFIED_NOTE_EN,
         "note_zh": NOT_CERTIFIED_NOTE_ZH
     })
@@ -67,6 +68,7 @@ pub fn conformance_json(features_conformance: &[&str]) -> Value {
             "certification": "not_certified"
         })).collect::<Vec<_>>(),
         "certification": "not_certified",
+        "conformance_claimed": false,
         "checklist": "/ogc/conformance/checklist",
         "note_en": NOT_CERTIFIED_NOTE_EN,
         "note_zh": NOT_CERTIFIED_NOTE_ZH

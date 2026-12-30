@@ -6,11 +6,16 @@
 <title>Taiwan GeoSecure</title>
 <link rel="icon" href="data:,">
 <style>
-body{font-family:system-ui,sans-serif;margin:2rem auto;max-width:860px;padding:0 1rem;line-height:1.6}
-.card{border:1px solid #ccc;border-radius:10px;padding:1rem;margin:.8rem 0}
-code{background:#f0f0f0;padding:.1rem .35rem;border-radius:4px}
-button{padding:.35rem .9rem;border-radius:6px;cursor:pointer}
-@media(prefers-color-scheme:dark){body{background:#111;color:#eee}.card{border-color:#444}code{background:#333}}
+/* Primer (GitHub) tokens + Linear tight type/radius/shadow; shared by the 3 flagships */
+:root{--fg:#1f2328;--muted:#59636e;--border:#d0d7de;--canvas:#fff;--subtle:#f6f8fa;--accent:#0969da}
+body{font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;margin:2rem auto;max-width:860px;padding:0 1rem;line-height:1.6;color:var(--fg);background:var(--canvas);letter-spacing:-.01em}
+h1,h2{letter-spacing:-.02em;line-height:1.25}
+.card{border:1px solid var(--border);border-radius:12px;padding:1rem;margin:.8rem 0;background:var(--canvas);box-shadow:0 1px 2px rgba(31,35,40,.04)}
+code{background:var(--subtle);border:1px solid var(--border);padding:.1rem .35rem;border-radius:6px;font-size:.92em}
+button{padding:.35rem .9rem;border:1px solid var(--border);border-radius:6px;background:var(--subtle);color:var(--fg);cursor:pointer;font-weight:500}
+button:hover{border-color:var(--accent);color:var(--accent)}
+a{color:var(--accent)} :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--border:#30363d;--canvas:#0d1117;--subtle:#161b22;--accent:#4493f8}.card{background:#161b22}}
 </style>
 </head>
 <body>
