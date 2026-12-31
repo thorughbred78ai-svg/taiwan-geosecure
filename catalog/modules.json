@@ -330,7 +330,7 @@
         {
           "name": "taoyuan-inspection-termux",
           "url": "https://github.com/thorughbred78ai-svg/taoyuan-inspection-termux",
-          "description": "桃園工程督導紀錄 Taoyuan construction supervision records for Termux: zero-dependency Rust, signatures/photos/PDF/CSV (bilingual zh-TW/EN, MIT, HHHuang)"
+          "description": "台灣工程督導紀錄 Taiwan construction supervision records for Termux: zero-dependency Rust, signatures/photos/PDF/CSV (bilingual zh-TW/EN, MIT, HHHuang)"
         }
       ]
     }
