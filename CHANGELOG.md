@@ -2,6 +2,7 @@
 # Changelog
 
 ## Unreleased (proposed 0.10.0, not yet released/pushed)
+- docs: dated local benchmark (docs/BENCHMARK.md, 2026-12-31 warm localhost; no behaviour change).
 - docs: flagship strengthening — static hosted demo link, expanded ja/ko/fr/de README summaries, demo guide update (no behaviour change).
 - AI+IoT edge decision API (offline threshold decision, qwen3.5:0.8b think:false, confidential never cloud).
 - Geo formats batch 1 (`crates/geo-formats`, docs/GEO-FORMATS.md):
