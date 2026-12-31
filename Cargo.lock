@@ -12,6 +12,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ai-guardrails"
+version = "0.1.0"
+source = "git+https://github.com/thorughbred78ai-svg/taiwan-shared-crates.git?rev=8698a3548b08d0fc12295acdf56cd687d2cfc936#8698a3548b08d0fc12295acdf56cd687d2cfc936"
+dependencies = [
+ "ai-router",
+ "serde",
+ "sha2",
+]
+
+[[package]]
+name = "ai-router"
+version = "0.1.0"
+source = "git+https://github.com/thorughbred78ai-svg/taiwan-shared-crates.git?rev=8698a3548b08d0fc12295acdf56cd687d2cfc936#8698a3548b08d0fc12295acdf56cd687d2cfc936"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1780,6 +1798,8 @@ dependencies = [
 name = "taiwan-geosecure"
 version = "0.10.0"
 dependencies = [
+ "ai-guardrails",
+ "ai-router",
  "axum",
  "geo-formats",
  "geocatalog",

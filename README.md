@@ -271,3 +271,7 @@ STAC 1.0 目錄/集合/搜尋、MVT 2.1 向量圖磚、GeoParquet 1.1 匯出與
   Français / Deutsch (`?lang=ja|ko|fr|de`, persisted in localStorage).
   Partial translation: homepage main copy only; untranslated content stays
   in Traditional Chinese / English and is labelled as such in the UI.
+
+## Local AI features / 本機 AI 功能
+
+摘要/分類/問答/異常偵測/報告草稿，本機 Ollama qwen 優先、信心<0.80或複雜才升級雲端（機密永不升級、無雲端金鑰 cannot_judge、高風險人工確認、負載自動調整、啟停閘門）。詳見 [docs/AI.md](docs/AI.md)。Local-first AI tasks via ai-router/ai-guardrails; see docs/AI.md.

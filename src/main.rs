@@ -67,6 +67,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod ai_feature;
 mod ai_status;
 mod pmtiles;
 mod telemetry;
@@ -175,17 +176,25 @@ async fn healthz(State(st): State<Shared>) -> Json<Value> {
 
 // ---- Local AI status card: start/stop gate + load-adaptive params ----
 async fn ai_status_h(State(st): State<Shared>) -> Json<Value> {
-    Json(ai_status::status_json(st.ai_enabled.load(Ordering::Relaxed)))
+    Json(ai_feature::status(st.ai_enabled.load(Ordering::Relaxed), "127.0.0.1:11434"))
+}
+
+async fn ai_task_h(State(st): State<Shared>, Json(req): Json<Value>) -> Json<Value> {
+    let enabled = st.ai_enabled.load(Ordering::Relaxed);
+    let v = tokio::task::spawn_blocking(move || {
+        ai_feature::run_task(enabled, &req, "Taiwan GeoSecure geospatial security", "127.0.0.1:11434")
+    }).await.unwrap_or_else(|_| json!({"status":"cannot_judge","cannot_judge":true,"reason":"task_panicked"}));
+    Json(v)
 }
 
 async fn ai_start_h(State(st): State<Shared>) -> Json<Value> {
     st.ai_enabled.store(true, Ordering::Relaxed);
-    Json(ai_status::status_json(true))
+    Json(ai_feature::status(true, "127.0.0.1:11434"))
 }
 
 async fn ai_stop_h(State(st): State<Shared>) -> Json<Value> {
     st.ai_enabled.store(false, Ordering::Relaxed);
-    Json(ai_status::status_json(false))
+    Json(ai_feature::status(false, "127.0.0.1:11434"))
 }
 
 async fn api_info(State(st): State<Shared>) -> Json<Value> {
@@ -2708,6 +2717,7 @@ fn router(state: Shared) -> Router {
         .route("/api/ai/status", get(ai_status_h))
         .route("/api/ai/start", post(ai_start_h))
         .route("/api/ai/stop", post(ai_stop_h))
+        .route("/api/ai/task", post(ai_task_h))
         .route("/api/info", get(api_info))
         .route("/ogc", get(ogc_landing))
         .route("/ogc/conformance", get(ogc_conformance))

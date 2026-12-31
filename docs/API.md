@@ -165,3 +165,8 @@ refill 1/s.
   the Security Gateway in front.
 - 啟動／停止僅切換本服務 AI 閘門；負載過高延後推論且不升級雲端。
   cannot_judge 不代表安全，AI 輸出需專家最終判斷。
+
+## Local AI features / 本機 AI 功能（批次 2）
+
+- `GET /api/ai/status` · `POST /api/ai/start|stop|task` — summary/classify/qa/anomaly/report_draft, local Ollama qwen first (confidence ≥0.80), cloud escalation only on low confidence/complex and never for confidential/personal data; no cloud key = `cannot_judge`; high risk requires human confirmation; load-adaptive model/concurrency/timeout; start/stop toggles this service's gate only. See `docs/AI.md`.
+- MCP: tools `ai_status`/`ai_task`/`ai_start`/`ai_stop`（gov-data-mcp）。
