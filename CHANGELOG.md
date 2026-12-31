@@ -1,3 +1,52 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.10.0](https://github.com/thorughbred78ai-svg/taiwan-geosecure/releases/tag/taiwan-geosecure-v0.10.0) - 2026-12-31
+
+### Added
+
+- add homepage entry card for new feature API
+- edge AI IoT local decision endpoint
+- adopt hh-spec-v3 verification gate and local AI default
+- local-first AI tasks, 90C thermal guard, day/night Primer theme
+- local AI status card with load-adaptive params
+- six-language UI, PMTiles and collector evidence/datum metadata
+- Primer UI tokens, OGC conformance flags, local validator
+- homepage STAC/GeoParquet/3D Tiles entry cards
+- geo formats, docs/bench/fuzz/otel, six-language README
+- *(geo-ai)* add confidence-aware review worker v0.2.0
+- *(geo-ai)* add hybrid geospatial AI engine
+- GeoEDR environmental data retrieval position/area/radius/cube/trajectory v0.9.0 (not certified)
+- six-module classification of 56 public MIT projects in GeoCatalog v0.8.0
+- GeoRisk Evidence auditable analysis-result records v0.7.0
+- GeoStream time-series/sensor integration Thing/Datastream/Observation v0.6.0 (not certified)
+- OGC API expansion Common/Records/Processes/Tiles/Connected Systems/EDR v0.5.0 (incremental, not certified)
+- GeoCRS CRS identification, EPSG metadata/axis-order validation, TWD97/WGS84 transform v0.4.0
+- GeoProcess spatial analysis v0.3.0
+- GeoCatalog dataset metadata registry v0.2.0
+- Taiwan GeoSecure foundation v0.1.0 (GeoTrust, OGC API Features, Security Gateway)
+
+### Fixed
+
+- six-language UI switching (hh-i18n-v2)
+- dark mode text/background contrast (hh-dark-fix-v2)
+
+### Other
+
+- measured benchmark (binary, homepage latency, RSS)
+- add strengths evidence and check
+- flagship static demo and six-language summaries
+- add demo guide, refresh screenshot and docs entry
+- adopt hh-spec-v2 unified spec (international standards, deploy check)
+- AI handoff/governance batch (AGENTS, llms.txt, templates, Scorecard/SBOM)
+- Bump taiwan-geosecure to v0.10.0
+- GeoSecure v0.10 (proposed): GeoFederation, OGC conformance checklist, gateway key rotation/audit chain, GeoStream quality, screenshot
 - Homepage entry card for recently added API features (synthetic editable example, bilingual, cannot_judge labelled).
 # Changelog
 
