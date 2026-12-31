@@ -249,3 +249,6 @@
 - OGC API Features: landing/conformance/collections/items (bbox, pagination).
 - Security Gateway: hashed API keys, token-bucket rate limit, audit log.
 - Bilingual UI, mimalloc, systemd socket activation, idle exit.
+
+## Unreleased
+- hh-spec-v3: verification gate script, AI default qwen3.5:0.8b think:false, low-cost analysis/visual rules.
