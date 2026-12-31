@@ -2,6 +2,9 @@
 
 [繁體中文](README.md) | [English](README.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Français](README.fr.md) | [Deutsch](README.de.md)
 
+<!-- hh-flagship-demo-v1 -->
+> **Static hosted demo:** [https://thorughbred78ai-svg.github.io/flagship-demo.html#taiwan-geosecure](https://thorughbred78ai-svg.github.io/flagship-demo.html#taiwan-geosecure) — screenshot + synthetic sample output, no backend/live data. **Local trial:** `cargo run --release` → http://127.0.0.1:8937
+
 **English first screen:** Taiwan GeoSecure is a lightweight Rust geospatial
 data infrastructure: **GeoTrust** (SHA-256 dataset manifests, verification,
 provenance hash chains), **GeoCatalog** (dataset metadata registry: source
