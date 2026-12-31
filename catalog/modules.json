@@ -123,7 +123,7 @@
         {
           "name": "taoyuan-rain-survey",
           "url": "https://github.com/thorughbred78ai-svg/taoyuan-rain-survey",
-          "description": "桃園市豪雨災害調查團平台 Taoyuan heavy-rain disaster survey — 災害點調查/原因判定/對策，Rust axum，台灣 Taiwan，HHHuang"
+          "description": "台灣豪雨災害調查團平台 Taiwan heavy-rain disaster survey — 災害點調查/原因判定/對策，Rust axum，台灣 Taiwan，HHHuang"
         },
         {
           "name": "taoyuan-water-monitor",
