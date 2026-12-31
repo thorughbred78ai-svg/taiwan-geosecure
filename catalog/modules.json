@@ -15,7 +15,7 @@
         {
           "name": "meeting-survey",
           "url": "https://github.com/thorughbred78ai-svg/meeting-survey",
-          "description": "會議調查管理系統 Meeting Survey System — 會議/問卷/簽到/會議室/統計 meetings, surveys, check-in，Rust axum，台灣 Taiwan，HHHuang"
+          "description": "台灣會議調查管理系統 Meeting Survey System — 會議/問卷/簽到/會議室/統計 meetings, surveys, check-in，Rust axum，台灣 Taiwan，HHHuang"
         },
         {
           "name": "omarchy-health-watch",
@@ -25,7 +25,7 @@
         {
           "name": "pdf-reviewer",
           "url": "https://github.com/thorughbred78ai-svg/pdf-reviewer",
-          "description": "PDF 審查意見系統 PDF review annotation system: pdf.js viewer, comments, annotated PDF and CSV export (Rust axum, MIT)"
+          "description": "台灣PDF 審查意見系統 PDF review annotation system: pdf.js viewer, comments, annotated PDF and CSV export (Rust axum, MIT)"
         },
         {
           "name": "taiwan-geosecure",
@@ -63,12 +63,12 @@
         {
           "name": "river-smart-platform",
           "url": "https://github.com/thorughbred78ai-svg/river-smart-platform",
-          "description": "河川智慧營運管理平台示範 | River Smart Operations Platform demo: Rust axum, bilingual zh-TW/English, map, cases, patrol, risk"
+          "description": "台灣河川智慧營運管理平台示範 | River Smart Operations Platform demo: Rust axum, bilingual zh-TW/English, map, cases, patrol, risk"
         },
         {
           "name": "stormwater-design",
           "url": "https://github.com/thorughbred78ai-svg/stormwater-design",
-          "description": "雨水下水道設計規範查詢系統 Stormwater design regulation lookup — Rust axum，規範檢索/API，台灣 Taiwan，HHHuang"
+          "description": "台灣雨水下水道設計規範查詢系統 Stormwater design regulation lookup — Rust axum，規範檢索/API，台灣 Taiwan，HHHuang"
         },
         {
           "name": "taiwan-1d-hydraulics",
@@ -133,22 +133,22 @@
         {
           "name": "taoyuan-water-service",
           "url": "https://github.com/thorughbred78ai-svg/taoyuan-water-service",
-          "description": "桃園市政府水務局便民資訊服務入口 | Taoyuan Water Resources Bureau public information portal"
+          "description": "桃園市政府水務局台灣便民資訊服務入口 | Taoyuan Water Resources Bureau public information portal"
         },
         {
           "name": "water-ai-iso",
           "url": "https://github.com/thorughbred78ai-svg/water-ai-iso",
-          "description": "AI × ISO 水資源回收中心智慧管理平台 Smart wastewater treatment plant management platform (Rust axum, MIT)"
+          "description": "AI × ISO 台灣水資源回收中心智慧管理平台 Smart wastewater treatment plant management platform (Rust axum, MIT)"
         },
         {
           "name": "water-law-prompt",
           "url": "https://github.com/thorughbred78ai-svg/water-law-prompt",
-          "description": "違反水利法裁罰案例 AI Prompt 產生器 Water Act penalty-case AI prompt generator (Rust axum, bilingual zh-TW/EN, MIT, HHHuang)"
+          "description": "台灣違反水利法裁罰案例 AI Prompt 產生器 Water Act penalty-case AI prompt generator (Rust axum, bilingual zh-TW/EN, MIT, HHHuang)"
         },
         {
           "name": "water-reclamation-platform",
           "url": "https://github.com/thorughbred78ai-svg/water-reclamation-platform",
-          "description": "水資源回收中心整合平台與質量平衡模擬 | Water reclamation center integration and mass-balance simulation platform"
+          "description": "台灣水資源回收中心整合平台與質量平衡模擬 | Water reclamation center integration and mass-balance simulation platform"
         }
       ]
     },
@@ -161,7 +161,7 @@
         {
           "name": "pumpsquad",
           "url": "https://github.com/thorughbred78ai-svg/pumpsquad",
-          "description": "抽水機動隊 PumpSquad — 抽水作業現場紀錄工具 pumping operation field records，Rust axum Web，台灣 Taiwan，HHHuang"
+          "description": "台灣抽水機動隊 PumpSquad — 抽水作業現場紀錄工具 pumping operation field records，Rust axum Web，台灣 Taiwan，HHHuang"
         },
         {
           "name": "taiwan-disaster-dispatch",
@@ -280,7 +280,7 @@
         {
           "name": "construction-log",
           "url": "https://github.com/thorughbred78ai-svg/construction-log",
-          "description": "施工日誌 Construction log for Taiwan public works: daily logs, signatures, PDF/CSV export (Rust axum, MIT)"
+          "description": "台灣施工日誌 Construction log for Taiwan public works: daily logs, signatures, PDF/CSV export (Rust axum, MIT)"
         },
         {
           "name": "Sewage-Channel-Blockage-Prediction-Platform",
