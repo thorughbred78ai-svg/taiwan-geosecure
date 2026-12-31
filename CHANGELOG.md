@@ -1,3 +1,4 @@
+- Homepage entry card for recently added API features (synthetic editable example, bilingual, cannot_judge labelled).
 # Changelog
 
 ## Unreleased (proposed 0.10.0, not yet released/pushed)

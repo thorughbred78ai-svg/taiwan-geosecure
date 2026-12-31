@@ -82,6 +82,29 @@ div[style*="background:#f6f8fa"],div[style*="background:#ecfeff"],div[style*="ba
 <h1 data-zh="Taiwan GeoSecure 地理空間資料基礎設施" data-en="Taiwan GeoSecure Geospatial Data Infrastructure"></h1>
 <p data-zh="十一個模組：GeoTrust 資料完整性、GeoCatalog 資料目錄、GeoProcess 空間分析、GeoCRS 座標系統、OGC API Features、OGC 擴充（Common/Records/Processes/Tiles/Connected Systems/EDR 增量基礎端點，未認證）、GeoStream 時間序列/感測整合（Thing/Datastream/Observation，未認證）、GeoRisk Evidence 可稽核分析結果紀錄、GeoEDR 環境資料查詢（position/area/radius/cube/trajectory，未認證）、GeoFederation 聯邦登錄（未認證）、安全閘道（限流／金鑰／稽核）。v0.10.0 可編譯、可測試、可驗證完整性、通過基本資安檢查。"
    data-en="Eleven modules: GeoTrust data integrity, GeoCatalog dataset metadata registry, GeoProcess spatial analysis, GeoCRS coordinate reference systems, OGC API Features, OGC expansion (incremental Common/Records/Processes/Tiles/Connected Systems/EDR foundation, not certified), GeoStream time-series/sensor integration (Thing/Datastream/Observation, not certified), GeoRisk Evidence auditable analysis-result records, GeoEDR environmental data retrieval (position/area/radius/cube/trajectory, not certified), GeoFederation declared-peer registry (not certified), and Security Gateway (rate limit / API keys / audit). v0.10.0 compiles, tests, verifies integrity, and passes basic security checks."></p>
+<!-- hh-homepage-entry-v1: homepage entry for recently added API features; synthetic example, editable; cannot_judge is never safe. -->
+<section id="hh-homepage-entry" class="card" style="margin:16px;padding:14px;border:1px solid var(--border,#8884);border-radius:12px;background:var(--surface,transparent);color:var(--text,inherit)" aria-label="New feature entry">
+<h2>新增功能入口 / New feature entry</h2>
+<p>範例為合成示範資料，可修改後執行；請勿輸入機密／個資。cannot_judge 不代表安全，結果須專家／人工最終判斷。Examples are synthetic and editable; do not enter confidential or personal data. cannot_judge is never safe; expert/human final judgment required.</p>
+<div style="margin-top:12px"><h3>AI+IoT 邊緣決策 / Edge AI+IoT</h3><p>感測讀值邊緣本機門檻決策、離線模式；本機模型 qwen3.5:0.8b think:false，機密永不升級雲端，缺值 cannot_judge。Edge-local threshold decision, offline-capable; confidential data never escalates.</p>
+<label>輸入 JSON / Input JSON<textarea id="hhEntryInput0" rows="6" style="width:100%;box-sizing:border-box">{
+ &quot;readings&quot;: [
+  {
+   &quot;sensor&quot;: &quot;level&quot;,
+   &quot;value&quot;: 3.0,
+   &quot;warn_above&quot;: 2.0,
+   &quot;critical_above&quot;: 2.5,
+   &quot;unit&quot;: &quot;m&quot;
+  }
+ ],
+ &quot;online&quot;: false,
+ &quot;confidential&quot;: true
+}</textarea></label>
+<p><button type="button" data-hh-entry="0" data-endpoint="/api/edge/decide">執行 / Run</button> <code>POST /api/edge/decide</code></p>
+<pre id="hhEntryOut0" style="white-space:pre-wrap;overflow:auto;font-size:13px">尚未執行 / Not run yet</pre></div>
+<script>(function(){document.querySelectorAll('[data-hh-entry]').forEach(function(b){b.addEventListener('click',function(){var i=b.getAttribute('data-hh-entry'),out=document.getElementById('hhEntryOut'+i),body;try{body=JSON.parse(document.getElementById('hhEntryInput'+i).value);}catch(e){out.textContent='cannot_judge: JSON 格式錯誤 / invalid JSON';return;}out.textContent='執行中 / Running…';fetch(b.getAttribute('data-endpoint'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.text().then(function(t){out.textContent='HTTP '+r.status+'\n'+t;});}).catch(function(){out.textContent='cannot_judge: 無法連線 / request failed';});});});})();</script>
+</section>
+
 <div class="card"><h2>GeoTrust</h2>
 <p data-zh="SHA-256 manifest 與來源追溯 hash chain；驗證失敗絕不假裝通過。" data-en="SHA-256 manifests and provenance hash chains; a failed verification is never reported as passing."></p>
 <code>POST /api/geotrust/verify</code></div>
