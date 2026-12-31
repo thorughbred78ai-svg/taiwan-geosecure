@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (proposed 0.10.0, not yet released/pushed)
+- AI+IoT edge decision API (offline threshold decision, qwen3.5:0.8b think:false, confidential never cloud).
 - Geo formats batch 1 (`crates/geo-formats`, docs/GEO-FORMATS.md):
   STAC 1.0 catalog/collections/items/search, MVT 2.1 vector tiles
   (WebMercatorQuad XYZ + TileJSON), GeoParquet 1.1 WKB export,

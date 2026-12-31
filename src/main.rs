@@ -69,6 +69,7 @@ use std::time::{Duration, Instant};
 
 mod ai_feature;
 mod ai_status;
+mod edge_ai;
 mod pmtiles;
 mod telemetry;
 
@@ -2718,6 +2719,7 @@ fn router(state: Shared) -> Router {
         .route("/api/ai/start", post(ai_start_h))
         .route("/api/ai/stop", post(ai_stop_h))
         .route("/api/ai/task", post(ai_task_h))
+        .route("/api/edge/decide", post(edge_ai::api))
         .route("/api/info", get(api_info))
         .route("/ogc", get(ogc_landing))
         .route("/ogc/conformance", get(ogc_conformance))
