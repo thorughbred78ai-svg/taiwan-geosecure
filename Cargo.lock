@@ -12,24 +12,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ai-guardrails"
-version = "0.1.0"
-source = "git+https://github.com/thorughbred78ai-svg/taiwan-shared-crates.git?rev=8698a3548b08d0fc12295acdf56cd687d2cfc936#8698a3548b08d0fc12295acdf56cd687d2cfc936"
-dependencies = [
- "ai-router",
- "serde",
- "sha2",
-]
-
-[[package]]
-name = "ai-router"
-version = "0.1.0"
-source = "git+https://github.com/thorughbred78ai-svg/taiwan-shared-crates.git?rev=8698a3548b08d0fc12295acdf56cd687d2cfc936#8698a3548b08d0fc12295acdf56cd687d2cfc936"
-dependencies = [
- "serde",
-]
-
-[[package]]
 name = "android_system_properties"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -614,6 +596,30 @@ name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+
+[[package]]
+name = "hh-ai-guardrails"
+version = "0.1.0"
+dependencies = [
+ "hh-ai-router",
+ "serde",
+ "sha2",
+]
+
+[[package]]
+name = "hh-ai-router"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "hh-ogc-features"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "http"
@@ -1798,8 +1804,6 @@ dependencies = [
 name = "taiwan-geosecure"
 version = "0.10.1"
 dependencies = [
- "ai-guardrails",
- "ai-router",
  "axum",
  "geo-formats",
  "geocatalog",
@@ -1810,9 +1814,11 @@ dependencies = [
  "georisk-evidence",
  "geostream",
  "geotrust",
+ "hh-ai-guardrails",
+ "hh-ai-router",
+ "hh-ogc-features",
  "mimalloc",
  "ogc-expansion",
- "ogc-features",
  "opentelemetry",
  "opentelemetry-stdout",
  "opentelemetry_sdk",

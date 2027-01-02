@@ -22,7 +22,7 @@ geotrust = { path = "crates/geotrust" }
 geocatalog = { path = "crates/geocatalog" }
 geoprocess = { path = "crates/geoprocess" }
 geocrs = { path = "crates/geocrs" }
-ogc-features = { path = "crates/ogc-features" }
+ogc-features = { package = "hh-ogc-features", version = "0.1.0", path = "../taiwan-shared-crates/crates/ogc-features" }
 ogc-expansion = { path = "crates/ogc-expansion" }
 security-gateway = { path = "crates/security-gateway" }
 geostream = { path = "crates/geostream" }
@@ -35,8 +35,8 @@ axum = "0.8"
 tokio = { version = "1", features = ["full"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-ai-router = { git = "https://github.com/thorughbred78ai-svg/taiwan-shared-crates.git", rev = "8698a3548b08d0fc12295acdf56cd687d2cfc936" }
-ai-guardrails = { git = "https://github.com/thorughbred78ai-svg/taiwan-shared-crates.git", rev = "8698a3548b08d0fc12295acdf56cd687d2cfc936" }
+ai-router = { package = "hh-ai-router", version = "0.1.0", path = "../taiwan-shared-crates/crates/ai-router" }
+ai-guardrails = { package = "hh-ai-guardrails", version = "0.1.0", path = "../taiwan-shared-crates/crates/ai-guardrails" }
 
 opentelemetry = { version = "0.33", optional = true }
 opentelemetry_sdk = { version = "0.33", optional = true, features = ["trace"] }
