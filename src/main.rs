@@ -72,6 +72,7 @@ mod ai_status;
 mod edge_ai;
 mod pmtiles;
 mod telemetry;
+mod vision;
 
 const SERVICE: &str = "taiwan-geosecure";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -2722,6 +2723,11 @@ fn router(state: Shared) -> Router {
         .route("/api/edge/decide", post(edge_ai::api))
         .route("/api/edge/anomaly", post(edge_ai::anomaly_api))
         .route("/api/edge/integrity/verify", post(edge_ai::integrity_api))
+        .route("/api/edge/vision", get(vision::info_api))
+        .route("/api/edge/vision/frigate-event", post(vision::frigate_event_api))
+        .route("/api/edge/vision/models", get(vision::models_api))
+        .route("/api/edge/vision/sources", get(vision::sources_api))
+        .route("/api/edge/vision/detect", post(vision::detect_api))
         .route("/api/info", get(api_info))
         .route("/ogc", get(ogc_landing))
         .route("/ogc/conformance", get(ogc_conformance))
@@ -2973,6 +2979,7 @@ async fn main() {
             std::env::var("AI_ENABLED").map(|v| v.trim() != "0").unwrap_or(true),
         ),
     });
+    vision::spawn_mqtt_bridge();
     let app = router(state.clone());
     let listener = match socket_activated_listener() {
         Some(Ok(l)) => l,

@@ -1,6 +1,16 @@
 - Homepage entry card for recently added API features (synthetic editable example, bilingual, cannot_judge labelled).
 # Changelog
 
+## Unreleased (proposed 0.11.0)
+- Edge vision: Frigate-compatible MQTT event bridge (rumqttc, off by
+  default, PII fields dropped, CAP-aligned events + hash-chain audit,
+  human-approved notification) and local ONNX snapshot detection
+  (ort load-dynamic, D-FINE-Nano + RT-DETRv2-R18vd COCO-only Apache-2.0
+  weights via pinned manifest/fetch script, temperature guard 85°C,
+  Taiwan public live-image source catalog with terms check; WRA open
+  dataset low-frequency sampling, others catalog-link only).
+  Benchmarks in docs/BENCHMARK.md; scene accuracy cannot_judge.
+
 ## Unreleased (proposed 0.10.0, not yet released/pushed)
 - docs: dated local benchmark (docs/BENCHMARK.md, 2026-12-31 warm localhost; no behaviour change).
 - docs: flagship strengthening — static hosted demo link, expanded ja/ko/fr/de README summaries, demo guide update (no behaviour change).

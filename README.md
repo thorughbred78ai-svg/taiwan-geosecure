@@ -1,6 +1,6 @@
 # Taiwan GeoSecure
 
-Edge AI security for environmental IoT sensors — offline anomaly detection and hash-chain integrity (see `docs/EDGE-DEPLOYMENT.md`).
+Edge AI security for environmental IoT sensors — offline anomaly detection, hash-chain integrity, Frigate-compatible MQTT event bridge (off by default, PII dropped) and local ONNX snapshot detection (D-FINE-Nano/RT-DETRv2, weights not bundled; Taiwan public live-image sources catalogued with terms check). See `docs/EDGE-DEPLOYMENT.md`, `docs/FRIGATE-BRIDGE.md`, `docs/VISION.md`.
 
 Part of the Taiwan disaster-resilience & civic-tech open-data suite (geospatial trust for environmental IoT). See [Taiwan Disaster Resilience & Civic Tech Open Data](https://thorughbred78ai-svg.github.io/resilience.html). `cannot_judge` never means safe.
 

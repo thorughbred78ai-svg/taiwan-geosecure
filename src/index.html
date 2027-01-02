@@ -105,6 +105,9 @@ div[style*="background:#f6f8fa"],div[style*="background:#ecfeff"],div[style*="ba
 <script>(function(){document.querySelectorAll('[data-hh-entry]').forEach(function(b){b.addEventListener('click',function(){var i=b.getAttribute('data-hh-entry'),out=document.getElementById('hhEntryOut'+i),body;try{body=JSON.parse(document.getElementById('hhEntryInput'+i).value);}catch(e){out.textContent='cannot_judge: JSON 格式錯誤 / invalid JSON';return;}out.textContent='執行中 / Running…';fetch(b.getAttribute('data-endpoint'),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.text().then(function(t){out.textContent='HTTP '+r.status+'\n'+t;});}).catch(function(){out.textContent='cannot_judge: 無法連線 / request failed';});});});})();</script>
 </section>
 
+<div class="card"><h2 data-zh="邊緣影像（Frigate 橋接＋ONNX 快照）" data-en="Edge Vision (Frigate bridge + ONNX snapshot)"></h2>
+<p data-zh="Frigate 相容 MQTT 事件橋接（預設關、個資欄位丟棄）＋本機 ONNX 快照判讀（D-FINE-Nano/RT-DETRv2，權重不打包）；CAP 對齊事件＋hash-chain 稽核，通報人工核准，不做人臉/車牌辨識，影像不等淹水判定。" data-en="Frigate-compatible MQTT event bridge (off by default, PII fields dropped) + local ONNX snapshot detection (D-FINE-Nano/RT-DETRv2, weights not bundled); CAP-aligned events + hash-chain audit, human-approved notification, no face/plate recognition, vision is not a flood verdict."></p>
+<code>GET /api/edge/vision</code> <code>POST /api/edge/vision/frigate-event</code> <code>POST /api/edge/vision/detect</code></div>
 <div class="card"><h2>GeoTrust</h2>
 <p data-zh="SHA-256 manifest 與來源追溯 hash chain；驗證失敗絕不假裝通過。" data-en="SHA-256 manifests and provenance hash chains; a failed verification is never reported as passing."></p>
 <code>POST /api/geotrust/verify</code></div>

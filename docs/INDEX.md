@@ -26,5 +26,5 @@ measurements with the stated method, not network or AI-inference latency.
 - [BUILD.md](BUILD.md) · [AUDIT.md](AUDIT.md) · [SBOM.md](SBOM.md)
 - [PRIVACY.md](PRIVACY.md) · [PERSONAL-DATA-PROTECTION.md](PERSONAL-DATA-PROTECTION.md)
 - [SPEC-COMPLIANCE.md](SPEC-COMPLIANCE.md) · [STRENGTHS.md](STRENGTHS.md)
-- [OBSERVABILITY.md](OBSERVABILITY.md) · [EDGE-AI-IOT.md](EDGE-AI-IOT.md)
+- [OBSERVABILITY.md](OBSERVABILITY.md) · [EDGE-AI-IOT.md](EDGE-AI-IOT.md) · [FRIGATE-BRIDGE.md](FRIGATE-BRIDGE.md) · [VISION.md](VISION.md)
 - [AI.md](AI.md) — local-AI routing rules (secrets never escalate to cloud)
