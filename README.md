@@ -36,6 +36,11 @@ scan, cosign-signed release). Creator: HHHuang. License: MIT.
 
 ## Architecture
 
+![Taiwan GeoSecure architecture: GIS client / agent to Security Gateway to GeoCatalog, GeoProcess, OGC API foundations and GeoStream; GeoCatalog to GeoTrust to GeoRisk Evidence; GeoProcess to GeoRisk Evidence; GeoStream to GeoEDR queries](docs/architecture.png)
+
+<details>
+<summary>Architecture diagram source (Mermaid)</summary>
+
 ```mermaid
 flowchart LR
   Client[GIS client / agent] --> GW[Security Gateway<br/>hashed keys, rate limit, audit chain]
@@ -48,6 +53,8 @@ flowchart LR
   STREAM --> EDR[GeoEDR queries]
   TRUST --> EVID
 ```
+
+</details>
 
 English documentation index: [docs/INDEX.md](docs/INDEX.md).
 OGC endpoints are incremental and self-tested only
