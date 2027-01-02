@@ -294,6 +294,8 @@ pub async fn info_api() -> impl IntoResponse {
       "ort_dylib_configured": std::env::var("ORT_DYLIB_PATH").is_ok(),
       "model_dir": std::env::var("EDGE_VISION_MODEL_DIR").unwrap_or_else(|_| "~/.local/share/geosecure-vision/models".into()),
       "cpu_temp_c": cpu_temp_c(), "temp_guard_c": 85,
+      "public_default_model":"rtdetrv2-r18vd-coco","public_default_min_score":0.30,
+      "roi_presets":["羅莫溪匯流口","大鵬橫移門","民雄牛稠溪橋","成功大橋","後庄分洪排水站"],
       "audit_chain_head": chain_head(),
       "endpoints":["GET /api/edge/vision","POST /api/edge/vision/frigate-event",
                    "GET /api/edge/vision/models","GET /api/edge/vision/sources","POST /api/edge/vision/detect"],
@@ -309,6 +311,18 @@ pub struct DetectInput {
     #[serde(default)] pub camera: Option<String>,
     #[serde(default)] pub min_score: Option<f64>,
     #[serde(default)] pub label_allowlist: Vec<String>,
+    /// ROI [x,y,w,h] relative 0-1; overrides local config / preset.
+    #[serde(default)] pub roi: Option<[f64; 4]>,
+    /// Multi-frame consistency: number of snapshots (1-5, default 1;
+    /// public URL sources wait >=60s between frames).
+    #[serde(default)] pub frames: Option<usize>,
+    /// Minimum fraction of frames a detection must appear in (default 0.5).
+    #[serde(default)] pub vote_threshold: Option<f64>,
+    /// Input resolution: 640 (default) or 960.
+    #[serde(default)] pub input_size: Option<u32>,
+    /// Multiple snapshots as base64 (local files); length sets frame count.
+    #[serde(default)] pub images_base64: Vec<String>,
+    #[serde(default)] pub frame_interval_secs: Option<u64>,
 }
 
 fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
@@ -334,37 +348,188 @@ fn b64_decode(s: &str) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-async fn fetch_image(i: &DetectInput) -> Result<Vec<u8>, String> {
-    if let Some(b64) = &i.image_base64 {
-        let bytes = b64_decode(b64)?;
-        if bytes.len() > 10 * 1024 * 1024 { return Err("cannot_judge: image over 10MB".into()); }
-        return Ok(bytes);
+async fn fetch_url(url: &str) -> Result<Vec<u8>, String> {
+    // SSRF guard: only operator-allowlisted host prefixes (local cameras /
+    // approved public sources).
+    let allow = env_list("EDGE_VISION_URL_ALLOWLIST");
+    if allow.is_empty() || !allow.iter().any(|p| url.starts_with(p)) {
+        return Err("cannot_judge: image_url not in EDGE_VISION_URL_ALLOWLIST".into());
     }
+    rate_limit_check(url)?;
+    let out = tokio::process::Command::new("curl")
+        .args(["-sS", "-m", "10", "--max-filesize", "10485760", url])
+        .output().await.map_err(|e| format!("cannot_judge: fetch failed {e}"))?;
+    if !out.status.success() { return Err("cannot_judge: fetch failed".into()); }
+    Ok(out.stdout)
+}
+fn decode_b64_image(b64: &str) -> Result<Vec<u8>, String> {
+    let bytes = b64_decode(b64)?;
+    if bytes.len() > 10 * 1024 * 1024 { return Err("cannot_judge: image over 10MB".into()); }
+    Ok(bytes)
+}
+/// Gather 1-5 snapshots. Public URL sources wait >=60s between frames
+/// (per-station rate limit); base64 snapshots are caller-supplied distinct
+/// frames (a single image is never duplicated to fake consistency).
+async fn fetch_frames(i: &DetectInput) -> Result<Vec<Vec<u8>>, String> {
+    if !i.images_base64.is_empty() {
+        if i.images_base64.len() > 5 { return Err("cannot_judge: at most 5 frames".into()); }
+        return i.images_base64.iter().map(|b| decode_b64_image(b)).collect();
+    }
+    let n = i.frames.unwrap_or(1);
+    if n == 0 || n > 5 { return Err("cannot_judge: frames must be 1-5".into()); }
     if let Some(url) = &i.image_url {
-        // SSRF guard: only operator-allowlisted host prefixes (local cameras).
-        let allow = env_list("EDGE_VISION_URL_ALLOWLIST");
-        if allow.is_empty() || !allow.iter().any(|p| url.starts_with(p)) {
-            return Err("cannot_judge: image_url not in EDGE_VISION_URL_ALLOWLIST".into());
+        let interval = i.frame_interval_secs.unwrap_or(60).max(60);
+        let mut out = Vec::new();
+        for f in 0..n {
+            if f > 0 { tokio::time::sleep(std::time::Duration::from_secs(interval + 1)).await; }
+            out.push(fetch_url(url).await?);
         }
-        rate_limit_check(url)?;
-        let out = tokio::process::Command::new("curl")
-            .args(["-sS", "-m", "10", "--max-filesize", "10485760", url])
-            .output().await.map_err(|e| format!("cannot_judge: fetch failed {e}"))?;
-        if !out.status.success() { return Err("cannot_judge: fetch failed".into()); }
-        return Ok(out.stdout);
+        return Ok(out);
     }
-    Err("cannot_judge: image_base64 or allowlisted image_url required".into())
+    if let Some(b64) = &i.image_base64 {
+        if n > 1 {
+            return Err("cannot_judge: frames>1 needs images_base64 or image_url; a single image is not duplicated".into());
+        }
+        return Ok(vec![decode_b64_image(b64)?]);
+    }
+    Err("cannot_judge: image_base64, images_base64 or allowlisted image_url required".into())
+}
+
+// ---------- ROI (relative [x,y,w,h] 0-1) ----------
+pub fn validate_roi(r: [f64; 4]) -> Result<[f64; 4], String> {
+    let [x, y, w, h] = r;
+    if !(0.0..1.0).contains(&x) || !(0.0..1.0).contains(&y)
+        || w <= 0.05 || h <= 0.05 || x + w > 1.001 || y + h > 1.001 {
+        return Err(format!("cannot_judge: invalid roi {r:?} (relative [x,y,w,h] within 0-1)"));
+    }
+    Ok([x, y, w.min(1.0 - x), h.min(1.0 - y)])
+}
+/// Preset ROI examples for the 5 WRA benchmark stations (water/bridge
+/// area). Examples only: operator must confirm/adjust on screen per camera.
+pub fn preset_roi(camera: &str) -> Option<[f64; 4]> {
+    if camera.contains("羅莫溪") { Some([0.05, 0.35, 0.90, 0.60]) }
+    else if camera.contains("大鵬橫移門") { Some([0.10, 0.30, 0.80, 0.65]) }
+    else if camera.contains("民雄牛稠溪橋") { Some([0.05, 0.30, 0.90, 0.65]) }
+    else if camera.contains("成功大橋") { Some([0.05, 0.25, 0.90, 0.70]) }
+    else if camera.contains("後庄分洪排水站") { Some([0.10, 0.30, 0.80, 0.65]) }
+    else { None }
+}
+fn roi_for(camera: &str, requested: Option<[f64; 4]>)
+    -> Result<(Option<[f64; 4]>, &'static str), String> {
+    if let Some(r) = requested { return Ok((Some(validate_roi(r)?), "request")); }
+    // Local operator config (never in repo): EDGE_VISION_ROI_FILE points to
+    // JSON {"camera name":[x,y,w,h], ...}; see docs/vision-roi.example.json.
+    if let Ok(path) = std::env::var("EDGE_VISION_ROI_FILE") {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                if let Some(a) = v.get(camera).and_then(|x| x.as_array()) {
+                    let nums: Vec<f64> = a.iter().filter_map(|x| x.as_f64()).collect();
+                    if nums.len() == 4 {
+                        return Ok((Some(validate_roi([nums[0], nums[1], nums[2], nums[3]])?),
+                                   "local_config"));
+                    }
+                }
+            }
+        }
+    }
+    if let Some(r) = preset_roi(camera) { return Ok((Some(r), "preset_example")); }
+    Ok((None, "full_frame"))
+}
+/// Map a detection box from ROI-crop coordinates back to the original frame.
+pub fn map_box_to_original(det: &Value, roi: Option<[f64; 4]>) -> Value {
+    let mut d = det.clone();
+    if let (Some([rx, ry, rw, rh]), Some(b)) = (roi, det["box_cxcywh_norm"].as_array()) {
+        if b.len() == 4 {
+            let (cx, cy, w, h) = (b[0].as_f64().unwrap_or(0.0), b[1].as_f64().unwrap_or(0.0),
+                                  b[2].as_f64().unwrap_or(0.0), b[3].as_f64().unwrap_or(0.0));
+            d["box_roi_norm"] = json!([cx, cy, w, h]);
+            d["box_cxcywh_norm"] = json!([rx + cx * rw, ry + cy * rh, w * rw, h * rh]);
+        }
+    }
+    d
+}
+
+// ---------- multi-frame voting ----------
+fn box_iou(a: &[f64; 4], b: &[f64; 4]) -> f64 {
+    let (ax1, ay1, ax2, ay2) = (a[0] - a[2] / 2.0, a[1] - a[3] / 2.0,
+                                a[0] + a[2] / 2.0, a[1] + a[3] / 2.0);
+    let (bx1, by1, bx2, by2) = (b[0] - b[2] / 2.0, b[1] - b[3] / 2.0,
+                                b[0] + b[2] / 2.0, b[1] + b[3] / 2.0);
+    let iw = (ax2.min(bx2) - ax1.max(bx1)).max(0.0);
+    let ih = (ay2.min(by2) - ay1.max(by1)).max(0.0);
+    let inter = iw * ih;
+    let union = a[2] * a[3] + b[2] * b[3] - inter;
+    if union <= 0.0 { 0.0 } else { inter / union }
+}
+fn det_box(d: &Value) -> [f64; 4] {
+    let b = d["box_cxcywh_norm"].as_array();
+    [0, 1, 2, 3].map(|k| b.and_then(|a| a.get(k)).and_then(|v| v.as_f64()).unwrap_or(0.0))
+}
+/// Cluster same-label detections across frames (IoU>=0.3 or centre distance
+/// <=0.1). Event confidence = (frames present / total frames) * mean score:
+/// a low single-frame score repeated stably becomes a credible event, while
+/// one-off noise is voted out. No ground truth: consistency, not accuracy.
+pub fn vote_detections(frame_dets: &[Vec<Value>], vote_threshold: f64) -> Vec<Value> {
+    struct Cluster { label: String, frames: HashSet<usize>, scores: Vec<f64>,
+                     boxes: Vec<[f64; 4]> }
+    let total = frame_dets.len().max(1);
+    let mut clusters: Vec<Cluster> = Vec::new();
+    for (fi, dets) in frame_dets.iter().enumerate() {
+        for d in dets {
+            let label = d["label"].as_str().unwrap_or("unknown").to_string();
+            let bx = det_box(d);
+            let score = d["score"].as_f64().unwrap_or(0.0);
+            let hit = clusters.iter_mut().find(|c| {
+                if c.label != label || c.frames.contains(&fi) { return false; }
+                let n = c.boxes.len() as f64;
+                let avg = [0, 1, 2, 3].map(|k| c.boxes.iter().map(|b| b[k]).sum::<f64>() / n);
+                let dist = ((avg[0] - bx[0]).powi(2) + (avg[1] - bx[1]).powi(2)).sqrt();
+                box_iou(&avg, &bx) >= 0.3 || dist <= 0.1
+            });
+            match hit {
+                Some(c) => { c.frames.insert(fi); c.scores.push(score); c.boxes.push(bx); }
+                None => clusters.push(Cluster { label, frames: [fi].into_iter().collect(),
+                                                scores: vec![score], boxes: vec![bx] }),
+            }
+        }
+    }
+    let mut out: Vec<Value> = clusters.into_iter().filter_map(|c| {
+        let support = c.frames.len();
+        let ratio = support as f64 / total as f64;
+        if ratio < vote_threshold { return None; }
+        let mean = c.scores.iter().sum::<f64>() / c.scores.len() as f64;
+        let n = c.boxes.len() as f64;
+        let avg = [0, 1, 2, 3].map(|k| c.boxes.iter().map(|b| b[k]).sum::<f64>() / n);
+        Some(json!({"label": c.label, "score": mean,
+            "event_confidence": ratio * mean,
+            "frames_present": support, "frames_total": total,
+            "box_cxcywh_norm": avg}))
+    }).collect();
+    out.sort_by(|a, b| b["event_confidence"].as_f64()
+        .partial_cmp(&a["event_confidence"].as_f64())
+        .unwrap_or(std::cmp::Ordering::Equal));
+    out
 }
 
 /// Decode + resize to 640x640 NCHW f32 in [0,1] (DETR-family preprocessing;
 /// HF preprocessor for these exports: rescale 1/255, no mean/std norm).
-pub fn preprocess(bytes: &[u8]) -> Result<Vec<f32>, String> {
+pub fn preprocess(bytes: &[u8], roi: Option<[f64; 4]>, size: u32)
+    -> Result<Vec<f32>, String> {
     let img = image::load_from_memory(bytes).map_err(|e| format!("cannot_judge: decode {e}"))?;
-    let resized = img.resize_exact(640, 640, image::imageops::FilterType::Triangle).to_rgb8();
-    let mut data = vec![0f32; 3 * 640 * 640];
+    let img = match roi {
+        Some([rx, ry, rw, rh]) => {
+            let (w, h) = (img.width() as f64, img.height() as f64);
+            img.crop_imm((rx * w) as u32, (ry * h) as u32,
+                         ((rw * w) as u32).max(1), ((rh * h) as u32).max(1))
+        }
+        None => img,
+    };
+    let s = size as usize;
+    let resized = img.resize_exact(size, size, image::imageops::FilterType::Triangle).to_rgb8();
+    let mut data = vec![0f32; 3 * s * s];
     for (x, y, px) in resized.enumerate_pixels() {
-        let idx = (y as usize) * 640 + x as usize;
-        for c in 0..3 { data[c * 640 * 640 + idx] = px[c] as f32 / 255.0; }
+        let idx = (y as usize) * s + x as usize;
+        for c in 0..3 { data[c * s * s + idx] = px[c] as f32 / 255.0; }
     }
     Ok(data)
 }
@@ -393,7 +558,7 @@ pub fn postprocess(logits: &[f32], boxes: &[f32], min_score: f64,
 }
 
 #[cfg(feature = "vision-onnx")]
-fn run_onnx(model_path: &std::path::Path, input: Vec<f32>) -> Result<(Vec<f32>, Vec<f32>), String> {
+fn run_onnx(model_path: &std::path::Path, input: Vec<f32>, size: u32) -> Result<(Vec<f32>, Vec<f32>), String> {
     use std::sync::OnceLock;
     static ENV: OnceLock<Result<ort::environment::Environment, String>> = OnceLock::new();
     let env = ENV.get_or_init(|| {
@@ -408,7 +573,7 @@ fn run_onnx(model_path: &std::path::Path, input: Vec<f32>) -> Result<(Vec<f32>, 
         .with_intra_threads(4).map_err(|e| format!("cannot_judge: threads {e}"))?
         .commit_from_file(model_path)
         .map_err(|e| format!("cannot_judge: load model {e}"))?;
-    let tensor = ort::value::Tensor::from_array(([1usize, 3, 640, 640], input))
+    let tensor = ort::value::Tensor::from_array(([1usize, 3, size as usize, size as usize], input))
         .map_err(|e| format!("cannot_judge: tensor {e}"))?;
     let outputs = session.run(ort::inputs![tensor])
         .map_err(|e| format!("cannot_judge: inference {e}"))?;
@@ -429,7 +594,7 @@ fn run_onnx(model_path: &std::path::Path, input: Vec<f32>) -> Result<(Vec<f32>, 
     Ok((logits, boxes))
 }
 #[cfg(not(feature = "vision-onnx"))]
-fn run_onnx(_p: &std::path::Path, _i: Vec<f32>) -> Result<(Vec<f32>, Vec<f32>), String> {
+fn run_onnx(_p: &std::path::Path, _i: Vec<f32>, _s: u32) -> Result<(Vec<f32>, Vec<f32>), String> {
     Err("cannot_judge: binary built without vision-onnx feature".into())
 }
 
@@ -449,17 +614,28 @@ fn model_file(id: &str) -> Result<(std::path::PathBuf, &'static str), String> {
 pub async fn detect_api(Json(i): Json<DetectInput>) -> impl IntoResponse {
     let fail = |e: String| (StatusCode::UNPROCESSABLE_ENTITY,
         Json(json!({"status":"cannot_judge","error":e}))).into_response();
-    if let Some(t) = cpu_temp_c() {
-        if t >= 85.0 {
-            return fail(format!("temperature_guard: cpu {t:.0}C >= 85C, inference refused (retry later)"));
-        }
+    let public_url = i.image_url.is_some();
+    // Calibrated defaults (docs/BENCHMARK.md 2027-01-03): public live
+    // snapshots default to the larger RT-DETRv2 model and min_score 0.30
+    // (scene scores cluster low); uploaded snapshots keep D-FINE/0.50.
+    let model_id = i.model.clone().unwrap_or_else(||
+        if public_url { "rtdetrv2-r18vd-coco".into() } else { "dfine-nano-coco".into() });
+    let min_score = i.min_score.unwrap_or(if public_url { 0.30 } else { 0.50 });
+    let input_size = i.input_size.unwrap_or(640);
+    if !matches!(input_size, 640 | 960) {
+        return fail("cannot_judge: input_size must be 640 or 960".into());
     }
-    let model_id = i.model.clone().unwrap_or_else(|| "dfine-nano-coco".into());
+    let vote_threshold = i.vote_threshold.unwrap_or(0.5);
+    if !(0.0..=1.0).contains(&vote_threshold) {
+        return fail("cannot_judge: vote_threshold must be 0-1".into());
+    }
+    let camera = i.camera.clone().unwrap_or_else(|| "snapshot".into());
+    let (roi, roi_source) = match roi_for(&camera, i.roi) {
+        Ok(v) => v, Err(e) => return fail(e) };
     let (path, sha) = match model_file(&model_id) { Ok(v) => v, Err(e) => return fail(e) };
     if !path.exists() {
         return fail(format!("cannot_judge: model file missing at {} (run scripts/fetch_vision_models.sh)", path.display()));
     }
-    // Verify weight hash before loading (manifest pin).
     match std::fs::read(&path) {
         Ok(bytes) => {
             let actual = geotrust::sha256_hex(&bytes);
@@ -469,38 +645,61 @@ pub async fn detect_api(Json(i): Json<DetectInput>) -> impl IntoResponse {
         }
         Err(e) => return fail(format!("cannot_judge: read model {e}")),
     }
-    let bytes = match fetch_image(&i).await { Ok(b) => b, Err(e) => return fail(e) };
-    let input = match preprocess(&bytes) { Ok(v) => v, Err(e) => return fail(e) };
+    let frames_bytes = match fetch_frames(&i).await { Ok(b) => b, Err(e) => return fail(e) };
+    let frames_total = frames_bytes.len();
     let started = std::time::Instant::now();
-    let (logits, boxes) = match tokio::task::spawn_blocking(move || run_onnx(&path, input)).await {
-        Ok(Ok(v)) => v,
-        Ok(Err(e)) => return fail(e),
-        Err(e) => return fail(format!("cannot_judge: inference task {e}")),
-    };
+    let mut frame_dets: Vec<Vec<Value>> = Vec::new();
+    let mut frame_latency: Vec<f64> = Vec::new();
+    for bytes in &frames_bytes {
+        if let Some(t) = cpu_temp_c() {
+            if t >= 85.0 {
+                return fail(format!("temperature_guard: cpu {t:.0}C >= 85C, inference refused (retry later)"));
+            }
+        }
+        let input = match preprocess(bytes, roi, input_size) {
+            Ok(v) => v, Err(e) => return fail(e) };
+        let fstarted = std::time::Instant::now();
+        let p = path.clone();
+        let (logits, boxes) = match tokio::task::spawn_blocking(
+            move || run_onnx(&p, input, input_size)).await {
+            Ok(Ok(v)) => v,
+            Ok(Err(e)) => return fail(e),
+            Err(e) => return fail(format!("cannot_judge: inference task {e}")),
+        };
+        frame_latency.push(fstarted.elapsed().as_secs_f64() * 1000.0);
+        let dets = postprocess(&logits, &boxes, min_score, &i.label_allowlist)
+            .iter().map(|d| map_box_to_original(d, roi)).collect();
+        frame_dets.push(dets);
+    }
     let latency_ms = started.elapsed().as_secs_f64() * 1000.0;
-    let dets = postprocess(&logits, &boxes, i.min_score.unwrap_or(0.5), &i.label_allowlist);
-    let camera = i.camera.clone().unwrap_or_else(|| "snapshot".into());
+    let voted = vote_detections(&frame_dets, vote_threshold);
     let mut events = Vec::new();
-    for d in &dets {
+    for d in &voted {
+        let conf = if frames_total > 1 { d["event_confidence"].as_f64() }
+                   else { d["score"].as_f64() };
         let n = NormInput {
             source: "onnx_snapshot",
             raw_id: format!("{}:{}:{}", camera, d["label"].as_str().unwrap_or("?"), now_iso()),
             msg_type: "Alert",
             label: d["label"].as_str().unwrap_or("unknown").to_string(),
-            confidence: d["score"].as_f64(),
+            confidence: conf,
             camera: camera.clone(), zones: vec![], sent: now_iso(),
         };
         let out = normalize(&n, &chain_head());
         chain_append(&out);
         events.push(out);
     }
-    Json(json!({"status":"ok","model":model_id,"latency_ms":latency_ms,
+    Json(json!({"status":"ok","model":model_id,"min_score":min_score,
+        "input_size":input_size,"roi":roi,"roi_source":roi_source,
+        "frames":frames_total,"vote_threshold":vote_threshold,
+        "latency_ms":latency_ms,"frame_latency_ms":frame_latency,
         "source": i.image_url.clone().map(|u| json!({"kind":"public_snapshot_url","url":u}))
             .unwrap_or_else(|| json!({"kind":"uploaded_snapshot"})),
-        "detections":dets,"events":events,"image_stored":false,
+        "detections":voted,"voted_detections":voted,
+        "frame_detections":frame_dets,"events":events,"image_stored":false,
         "human_approval_required":true,
-        "note_zh":"快照判讀 metadata only；影像未落地；偵測不等淹水/安全判定，場景精度未驗證前 cannot_judge",
-        "note_en":"Snapshot metadata only; image not stored; detection is not a flood/safety verdict; scene accuracy cannot_judge until case-set validation"})).into_response()
+        "note_zh":"快照判讀 metadata only；影像未落地；多幀投票為一致性非準確率；偵測不等淹水/安全判定，場景精度未驗證前 cannot_judge",
+        "note_en":"Snapshot metadata only; image not stored; multi-frame voting measures consistency, not accuracy; detection is not a flood/safety verdict; scene accuracy cannot_judge until case-set validation"})).into_response()
 }
 
 #[cfg(test)]
@@ -580,5 +779,36 @@ mod tests {
     fn b64_roundtrip() {
         assert_eq!(b64_decode("aGVsbG8=").unwrap(), b"hello");
         assert!(b64_decode("!!!").is_err());
+    }
+    #[test]
+    fn roi_validation_and_mapping() {
+        assert!(validate_roi([0.1, 0.2, 0.8, 0.7]).is_ok());
+        assert!(validate_roi([0.5, 0.5, 0.8, 0.7]).is_err());
+        assert!(validate_roi([-0.1, 0.0, 0.5, 0.5]).is_err());
+        let d = json!({"label":"car","score":0.4,"box_cxcywh_norm":[0.5,0.5,0.2,0.4]});
+        let m = map_box_to_original(&d, Some([0.1, 0.2, 0.8, 0.6]));
+        let b = m["box_cxcywh_norm"].as_array().unwrap();
+        assert!((b[0].as_f64().unwrap() - 0.5).abs() < 1e-9);
+        assert!((b[1].as_f64().unwrap() - 0.5).abs() < 1e-9);
+        assert!((b[2].as_f64().unwrap() - 0.16).abs() < 1e-9);
+        assert!(preset_roi("民雄牛稠溪橋(固定鏡頭)").is_some());
+        assert!(preset_roi("unknown-cam").is_none());
+    }
+    #[test]
+    fn multi_frame_voting() {
+        let det = |label: &str, score: f64, cx: f64| json!({"label":label,"score":score,
+            "box_cxcywh_norm":[cx,0.5,0.2,0.3]});
+        let frames = vec![
+            vec![det("car", 0.35, 0.50), det("bird", 0.9, 0.1)],
+            vec![det("car", 0.40, 0.52)],
+            vec![det("car", 0.30, 0.49), det("person", 0.8, 0.8)],
+        ];
+        let voted = vote_detections(&frames, 0.5);
+        assert_eq!(voted.len(), 1, "one-off detections voted out: {voted:?}");
+        assert_eq!(voted[0]["label"], "car");
+        assert_eq!(voted[0]["frames_present"], 3);
+        let ec = voted[0]["event_confidence"].as_f64().unwrap();
+        assert!((ec - 0.35).abs() < 0.01, "event confidence {ec}");
+        assert_eq!(vote_detections(&frames, 0.3).len(), 3);
     }
 }

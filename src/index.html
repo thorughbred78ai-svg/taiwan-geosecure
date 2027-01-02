@@ -106,7 +106,7 @@ div[style*="background:#f6f8fa"],div[style*="background:#ecfeff"],div[style*="ba
 </section>
 
 <div class="card"><h2 data-zh="邊緣影像（Frigate 橋接＋ONNX 快照）" data-en="Edge Vision (Frigate bridge + ONNX snapshot)"></h2>
-<p data-zh="Frigate 相容 MQTT 事件橋接（預設關、個資欄位丟棄）＋本機 ONNX 快照判讀（D-FINE-Nano/RT-DETRv2，權重不打包）；CAP 對齊事件＋hash-chain 稽核，通報人工核准，不做人臉/車牌辨識，影像不等淹水判定。" data-en="Frigate-compatible MQTT event bridge (off by default, PII fields dropped) + local ONNX snapshot detection (D-FINE-Nano/RT-DETRv2, weights not bundled); CAP-aligned events + hash-chain audit, human-approved notification, no face/plate recognition, vision is not a flood verdict."></p>
+<p data-zh="Frigate 相容 MQTT 事件橋接（預設關、個資欄位丟棄）＋本機 ONNX 快照判讀（D-FINE-Nano/RT-DETRv2，權重不打包）；ROI 裁切＋多幀一致性投票＋門檻校準（公開影像預設 RT-DETR、0.30）；CAP 對齊事件＋hash-chain 稽核，通報人工核准，不做人臉/車牌辨識，影像不等淹水判定。" data-en="Frigate-compatible MQTT event bridge (off by default, PII fields dropped) + local ONNX snapshot detection (D-FINE-Nano/RT-DETRv2, weights not bundled); ROI crop + multi-frame consistency voting + threshold calibration (public snapshots default RT-DETR, 0.30); CAP-aligned events + hash-chain audit, human-approved notification, no face/plate recognition, vision is not a flood verdict."></p>
 <code>GET /api/edge/vision</code> <code>POST /api/edge/vision/frigate-event</code> <code>POST /api/edge/vision/detect</code></div>
 <div class="card"><h2>GeoTrust</h2>
 <p data-zh="SHA-256 manifest 與來源追溯 hash chain；驗證失敗絕不假裝通過。" data-en="SHA-256 manifests and provenance hash chains; a failed verification is never reported as passing."></p>

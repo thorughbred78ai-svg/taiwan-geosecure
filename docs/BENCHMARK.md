@@ -54,3 +54,40 @@ confidence, scene mismatch expected), 大鵬橫移門 240 ms (stop sign
 成功大橋 439 ms (stop sign 0.64). These are metadata-only smoke
 cases, not accuracy evidence: scene accuracy cannot_judge until a
 labelled case set exists. Vision is not a flood/disaster verdict.
+
+## Edge vision low-cost optimization benchmark (2027-01-03, T14s)
+
+ROI crop + multi-frame voting + threshold calibration (v0.12.0).
+Method: WRA disaster images (data.gov.tw 36687), 5 stations, 3 snapshots
+per station 61s apart, RT-DETRv2-R18vd 640x640, same frames for
+before/after; transient temp files deleted, images not stored.
+Before = full frame, 1 frame. After = preset ROI + 3-frame voting
+(vote_threshold 0.5). No labelled ground truth: counts/confidence/
+consistency only, accuracy cannot_judge, no accuracy-improvement claim.
+Scene-mismatch labels (clock/tv/frisbee/sheep/cow) persist after ROI:
+COCO has no river/gate classes.
+
+| Station | Full >=0.10 n | Full >=0.30 n (top) | ROI 1-frame n (top) | ROI+3-frame voted n (top event conf, per-frame n) |
+|---|---|---|---|---|
+| 羅莫溪匯流口 | 67 | 10 (traffic light 0.53) | 4 (clock 0.52, person 0.34) | 4 (clock 0.52; 4/4/4) |
+| 大鵬橫移門(固定) | 84 | 15 (truck 0.82) | 14 (bus 0.89) | 13 (bus 0.88; 12/14/12) |
+| 民雄牛稠溪橋(固定鏡頭) | 14 | 1 (frisbee 0.48) | 3 (sheep 0.64, frisbee 0.53) | 2 (frisbee 0.60; 3/1/2) |
+| 成功大橋 | 10 | 1 (stop sign 0.43) | 3 (cow 0.44) | 7 (bird 0.47; 7/7/7, public-URL frames=3 defaults run) |
+| 後庄分洪排水站(固定鏡頭) | 24 | 4 (potted plant 0.48) | 4 (person 0.57) | 5 (person 0.54; 4/4/5) |
+
+Calibration: at min_score 0.10 the noise tail is large (10-84 detections);
+plausible scene scores cluster 0.30-0.50, so the old 0.50 default kept
+almost nothing outside 大鵬橫移門. Public snapshots now default to
+RT-DETRv2 + min_score 0.30, with voting removing one-off noise
+(e.g. 民雄 3/1/2 per-frame -> 2 voted events). 羅莫溪匯流口 returned
+byte-identical frames (same SHA-256) across 61s intervals, so its voting
+consistency is not meaningful until the source image updates.
+
+Latency: single frame 501-568 ms; 3-frame total 1360-1611 ms.
+input_size 960 (羅莫溪 ROI): RT-DETRv2 809 ms with 0 detections >=0.30,
+D-FINE-Nano 418 ms (tv 0.35) vs 640 ROI top clock 0.52 — 960 was not
+better on this scene and stays opt-in, 640 remains default.
+Temperature guard refused several burst inferences at 85-96C sensor
+readings during the benchmark; retries after cool-down succeeded
+(guard verified again). Repeated inference heats the package: keep
+snapshot cadence low.

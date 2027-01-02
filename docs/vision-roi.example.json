@@ -1,0 +1,8 @@
+{
+  "_note": "Copy to a local file outside the repo (e.g. ~/.config/taiwan-open/vision-roi.json, mode 600) and set EDGE_VISION_ROI_FILE to its path. Values are ROI [x,y,w,h] relative 0-1 per camera name; request roi overrides this file, which overrides built-in preset examples. Presets below are examples (water/bridge area) and MUST be confirmed/adjusted on screen per camera. 複製到 repo 外本機檔並設定 EDGE_VISION_ROI_FILE；以下為範例，須逐站畫面確認調整。",
+  "羅莫溪匯流口": [0.05, 0.35, 0.90, 0.60],
+  "大鵬橫移門": [0.10, 0.30, 0.80, 0.65],
+  "民雄牛稠溪橋": [0.05, 0.30, 0.90, 0.65],
+  "成功大橋": [0.05, 0.25, 0.90, 0.70],
+  "後庄分洪排水站": [0.10, 0.30, 0.80, 0.65]
+}

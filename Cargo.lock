@@ -2075,7 +2075,7 @@ dependencies = [
 
 [[package]]
 name = "taiwan-geosecure"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "axum",
  "geo-formats",

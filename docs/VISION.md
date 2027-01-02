@@ -54,3 +54,31 @@ metadata（COCO 類別＋信心＋時間＋來源標示）、不做人臉/車牌
 公開影像判讀 ≠ 水深/災情判定，通報人工核准，cannot_judge 明示。
 
 `GET /api/edge/vision/sources` 回傳此目錄（機器可讀）。
+
+## 低成本信心優化 / Low-cost confidence optimization (v0.12.0)
+
+信心低多為場景落差（河川/水門不在 COCO 分布）；以下不訓練模型：
+
+1. **ROI 裁切**：`roi:[x,y,w,h]`（相對 0-1）判讀前裁切放大、座標映射回
+   原圖（`box_cxcywh_norm` 為原圖座標、`box_roi_norm` 為裁切座標）。
+   優先序：request `roi` > 本機設定檔 `EDGE_VISION_ROI_FILE`（JSON，
+   repo 外、範例 `docs/vision-roi.example.json`）> 內建預設範例
+   （水利署 5 站水面/橋面區域，**須逐站畫面確認調整**）> 全圖。
+2. **多幀一致性**：`frames`（1-5，預設 1；公開 URL 來源幀間等待 ≥60 秒
+   尊重單站 rate limit；本機以 `images_base64` 傳多張不同快照，單張不
+   複製造假）＋`vote_threshold`（預設 0.5）。同類別 IoU≥0.3 或中心距離
+   ≤0.1 聚類，事件信心＝出現比例×平均分數；單幀噪聲被投票淘汰。
+   回應含 `frame_detections` 明細與 `voted_detections`。投票量測
+   **一致性非準確率**，無標註真值精度 cannot_judge。
+3. **門檻校準**：公開影像（`image_url`）預設改 RT-DETRv2-R18 大模型＋
+   `min_score` 0.30（實測分布見 BENCHMARK.md）；上傳快照維持
+   D-FINE-Nano/0.50。`input_size` 可選 640（預設）/960，延遲實測見
+   BENCHMARK.md。
+
+Low single-frame scores mostly reflect scene mismatch. ROI crop (request >
+local EDGE_VISION_ROI_FILE > built-in WRA 5-station preset examples, to be
+confirmed on screen > full frame), multi-frame voting (frames 1-5,
+>=60s apart for public URLs, event confidence = support ratio x mean
+score; consistency, not accuracy), and calibrated defaults (public
+snapshots: RT-DETRv2 + min_score 0.30; uploads: D-FINE + 0.50;
+input_size 640/960).
