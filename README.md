@@ -48,6 +48,7 @@ dataset catalog, and spatial processing, and passes basic security checks (cargo
 scan, cosign-signed release). Creator: HHHuang. License: MIT.
 
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/thorughbred78ai-svg/taiwan-geosecure/badge)](https://securityscorecards.dev/viewer/?uri=github.com/thorughbred78ai-svg/taiwan-geosecure)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25892244.svg)](https://doi.org/10.5281/zenodo.25892244)
 
 ![Screenshot](docs/screenshot.png)
 
