@@ -29,7 +29,30 @@ endpoints, a
 dataset catalog, and spatial processing, and passes basic security checks (cargo audit, secret
 scan, cosign-signed release). Creator: HHHuang. License: MIT.
 
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/thorughbred78ai-svg/taiwan-geosecure/badge)](https://securityscorecards.dev/viewer/?uri=github.com/thorughbred78ai-svg/taiwan-geosecure)
+
 ![Screenshot](docs/screenshot.png)
+
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Client[GIS client / agent] --> GW[Security Gateway<br/>hashed keys, rate limit, audit chain]
+  GW --> CAT[GeoCatalog<br/>metadata registry]
+  GW --> PROC[GeoProcess<br/>spatial operations]
+  GW --> OGC[OGC API foundations<br/>Features / EDR / Records / Tiles]
+  GW --> STREAM[GeoStream<br/>observations]
+  CAT --> TRUST[GeoTrust<br/>SHA-256 manifests + provenance]
+  PROC --> EVID[GeoRisk Evidence<br/>auditable result records]
+  STREAM --> EDR[GeoEDR queries]
+  TRUST --> EVID
+```
+
+English documentation index: [docs/INDEX.md](docs/INDEX.md).
+OGC endpoints are incremental and self-tested only
+(`conformance_claimed: false`, not certified); missing evidence is
+`cannot_judge`, never a safety verdict.
 
 ## Quick start
 
