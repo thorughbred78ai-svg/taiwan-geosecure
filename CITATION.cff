@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Taiwan GeoSecure"
+authors:
+  - name: "HHHuang"
+license: MIT
+repository-code: "https://github.com/thorughbred78ai-svg/taiwan-geosecure"
+abstract: "Rust geospatial data infrastructure: GeoTrust SHA-256 manifests and provenance hash chains, GeoCatalog, GeoProcess, GeoCRS (TWD97/WGS 84), incremental OGC API foundations (not certified), GeoStream, GeoRisk Evidence and a security gateway."
+keywords:
+  - "gis"
+  - "ogc"
+  - "geospatial"
+  - "taiwan"
+  - "security"
+  - "rust"
+  - "provenance"

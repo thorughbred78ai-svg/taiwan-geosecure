@@ -1,0 +1,55 @@
+# Taiwan GeoSecure — llms-full.txt
+
+Rust geospatial data infrastructure: GeoTrust SHA-256 manifests and provenance hash chains, GeoCatalog, GeoProcess, GeoCRS (TWD97/WGS 84), incremental OGC API foundations (not certified), GeoStream, GeoRisk Evidence and a security gateway.
+
+Source note: compiled from README.md and docs/ in this repository; follow links for full text. Creator: HHHuang. License: MIT.
+
+## Install / run
+
+    git clone https://github.com/thorughbred78ai-svg/taiwan-geosecure && cd taiwan-geosecure
+    cargo run --release  # http://127.0.0.1:8937
+
+## Architecture
+
+- Diagram: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/architecture.png
+- README: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/README.md
+
+## Use cases / When to use
+
+- Verify geospatial dataset integrity and provenance before analysis or publication.
+- Serve catalogue, spatial-processing and OGC-style endpoints from one local Rust binary.
+- Record auditable evidence for analysis results, with missing evidence reported as cannot_judge.
+- Validate CRS handling between TWD97 (EPSG:3826) and WGS 84.
+
+Not for: Not a certified OGC implementation and not a safety verdict system; conformance_claimed is false and missing evidence is cannot_judge, never safe.
+
+## Documentation index
+
+- docs/AI.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/AI.md
+- docs/API.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/API.md
+- docs/AUDIT.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/AUDIT.md
+- docs/BENCHMARK.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/BENCHMARK.md
+- docs/BUILD.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/BUILD.md
+- docs/CRS.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/CRS.md
+- docs/DEMO.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/DEMO.md
+- docs/EDGE-AI-IOT.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/EDGE-AI-IOT.md
+- docs/EVIDENCE.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/EVIDENCE.md
+- docs/FEDERATION.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/FEDERATION.md
+- docs/GEO-FORMATS.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/GEO-FORMATS.md
+- docs/GEOEDR.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/GEOEDR.md
+- docs/GEOSTREAM.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/GEOSTREAM.md
+- docs/INDEX.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/INDEX.md
+- docs/MODULES.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/MODULES.md
+- docs/OBSERVABILITY.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/OBSERVABILITY.md
+- docs/OGC.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/OGC.md
+- docs/PERSONAL-DATA-PROTECTION.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/PERSONAL-DATA-PROTECTION.md
+- docs/PRIVACY.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/PRIVACY.md
+- docs/PROMOTION-DRAFTS.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/PROMOTION-DRAFTS.md
+- docs/SBOM.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/SBOM.md
+- docs/SPEC-COMPLIANCE.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/SPEC-COMPLIANCE.md
+- docs/STRENGTHS.md: https://github.com/thorughbred78ai-svg/taiwan-geosecure/blob/main/docs/STRENGTHS.md
+
+## Limits
+
+Not a certified OGC implementation and not a safety verdict system; conformance_claimed is false and missing evidence is cannot_judge, never safe.
+Missing or unavailable data is reported as cannot_judge — never as safe, good, or zero. AI output requires professional judgement.

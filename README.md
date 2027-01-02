@@ -34,6 +34,15 @@ scan, cosign-signed release). Creator: HHHuang. License: MIT.
 ![Screenshot](docs/screenshot.png)
 
 
+## Use cases / When to use
+
+- Verify geospatial dataset integrity and provenance before analysis or publication.
+- Serve catalogue, spatial-processing and OGC-style endpoints from one local Rust binary.
+- Record auditable evidence for analysis results, with missing evidence reported as cannot_judge.
+- Validate CRS handling between TWD97 (EPSG:3826) and WGS 84.
+
+Not for: Not a certified OGC implementation and not a safety verdict system; conformance_claimed is false and missing evidence is cannot_judge, never safe.
+
 ## Architecture
 
 ![Taiwan GeoSecure architecture: GIS client / agent to Security Gateway to GeoCatalog, GeoProcess, OGC API foundations and GeoStream; GeoCatalog to GeoTrust to GeoRisk Evidence; GeoProcess to GeoRisk Evidence; GeoStream to GeoEDR queries](docs/architecture.png)
