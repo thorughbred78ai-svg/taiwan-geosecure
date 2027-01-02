@@ -3,7 +3,7 @@ name = "geostream"
 version = "0.9.0"
 edition = "2021"
 description = "GeoStream modular time-series / sensor integration layer for Taiwan GeoSecure: Thing/Datastream/Observation model aligned with OGC SensorThings and Connected Systems concepts (not certified), statistics, CSV, and normalizers for local MIT time-series APIs"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

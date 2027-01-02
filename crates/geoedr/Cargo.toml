@@ -3,7 +3,7 @@ name = "geoedr"
 version = "0.9.0"
 edition = "2021"
 description = "GeoEDR environmental data retrieval for Taiwan GeoSecure: OGC API - Environmental Data Retrieval position/area/radius/cube/trajectory query concepts over GeoStream observations (incremental, not certified)"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 [dependencies]
 geoprocess = { path = "../geoprocess" }

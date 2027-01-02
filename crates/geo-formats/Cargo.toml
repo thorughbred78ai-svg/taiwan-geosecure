@@ -2,7 +2,7 @@
 name = "geo-formats"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 authors = ["HHHuang"]
 description = "STAC 1.0, MVT 2.1 vector tiles, GeoParquet 1.1 (WKB), 3D Tiles 1.1 tileset + GLB points; cannot_judge for unknowns, not certified. Vendored from taiwan-shared-crates crates/geo-formats (keep byte-identical)."
 

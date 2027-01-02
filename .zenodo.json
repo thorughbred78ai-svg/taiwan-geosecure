@@ -1,0 +1,11 @@
+{
+  "title": "taiwan-geosecure",
+  "upload_type": "software",
+  "license": "MIT OR Apache-2.0",
+  "creators": [
+    {
+      "name": "HHHuang"
+    }
+  ],
+  "description": "taiwan-geosecure — Taiwan open-source tool (MIT OR Apache-2.0)."
+}

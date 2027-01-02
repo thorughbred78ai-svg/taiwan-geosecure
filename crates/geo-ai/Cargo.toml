@@ -3,7 +3,7 @@ name = "geo-ai"
 version = "0.2.0"
 edition = "2021"
 description = "Rust-based geospatial AI classification engine for Taiwan GeoSecure"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 [dependencies]
 georisk-evidence = { path = "../georisk-evidence" }

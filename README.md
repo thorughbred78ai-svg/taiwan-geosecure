@@ -45,7 +45,7 @@ v0.9.0 compiles, tests, verifies data integrity, serves a basic OGC API plus
 incremental Records/Processes/Tiles/Connected Systems/EDR foundation
 endpoints, a
 dataset catalog, and spatial processing, and passes basic security checks (cargo audit, secret
-scan, cosign-signed release). Creator: HHHuang. License: MIT.
+scan, cosign-signed release). Creator: HHHuang. License: MIT OR Apache-2.0.
 
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/thorughbred78ai-svg/taiwan-geosecure/badge)](https://securityscorecards.dev/viewer/?uri=github.com/thorughbred78ai-svg/taiwan-geosecure)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25892244.svg)](https://doi.org/10.5281/zenodo.25892244)

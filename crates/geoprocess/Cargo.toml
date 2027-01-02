@@ -3,7 +3,7 @@ name = "geoprocess"
 version = "0.9.0"
 edition = "2021"
 description = "GeoProcess spatial analysis: intersection, buffer, spatial filtering, point-in-polygon, reproducible processing metadata and history"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 
 [dependencies]
 geotrust = { path = "../geotrust" }
