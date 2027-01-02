@@ -1,5 +1,7 @@
 # Taiwan GeoSecure
 
+Edge AI security for environmental IoT sensors — offline anomaly detection and hash-chain integrity (see `docs/EDGE-DEPLOYMENT.md`).
+
 Part of the Taiwan disaster-resilience & civic-tech open-data suite (geospatial trust for environmental IoT). See [Taiwan Disaster Resilience & Civic Tech Open Data](https://thorughbred78ai-svg.github.io/resilience.html). `cannot_judge` never means safe.
 
 ## Docker (one command)

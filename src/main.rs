@@ -2720,6 +2720,8 @@ fn router(state: Shared) -> Router {
         .route("/api/ai/stop", post(ai_stop_h))
         .route("/api/ai/task", post(ai_task_h))
         .route("/api/edge/decide", post(edge_ai::api))
+        .route("/api/edge/anomaly", post(edge_ai::anomaly_api))
+        .route("/api/edge/integrity/verify", post(edge_ai::integrity_api))
         .route("/api/info", get(api_info))
         .route("/ogc", get(ogc_landing))
         .route("/ogc/conformance", get(ogc_conformance))
